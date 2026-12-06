@@ -59,6 +59,17 @@ a { color: inherit; text-decoration: none; }
   width: 36px; height: 36px; border-radius: 50%;
 }
 .icon-button:hover { background: rgba(255,255,255,0.08); }
+.header-lang {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,0.35); border-radius: 4px;
+  background: rgba(0,0,0,0.35); color: #fff; cursor: pointer;
+}
+.header-lang:hover { background: rgba(255,255,255,0.08); }
+.header-lang select {
+  background: transparent; color: #fff; border: 0; outline: none;
+  font-size: 0.85rem; font-weight: 600; cursor: pointer; padding-right: 2px;
+}
+.header-lang select option { background: #141414; color: #fff; }
 .bell-button { position: relative; }
 .notification-dot {
   position: absolute; top: 6px; right: 7px; width: 8px; height: 8px;
@@ -187,7 +198,7 @@ a { color: inherit; text-decoration: none; }
 .hero-list-button:hover, .detail-round:hover { border-color: #fff; background: rgba(255,255,255,0.1); }
 .hero-list-button.added, .detail-round.added { border-color: #fff; }
 .hero-genres { display: flex; gap: 8px; margin-top: 20px; color: #ddd; font-size: 0.9rem; flex-wrap: wrap; }
-.hero-genres span:not(:last-child)::after { content: '•'; margin-left: 8px; color: var(--muted-2); }
+.hero-genres span:not(:last-child)::after { content: 'â€¢'; margin-left: 8px; color: var(--muted-2); }
 
 /* Catalog / Rows */
 .catalog { position: relative; padding-bottom: 60px; }
@@ -225,7 +236,7 @@ a { color: inherit; text-decoration: none; }
   display: flex; gap: 8px; padding: 0 4%;
   width: max-content; min-width: 100%;
 }
-/* El Top 10 necesita más hueco vertical para que los números no se corten. */
+/* El Top 10 necesita mÃ¡s hueco vertical para que los nÃºmeros no se corten. */
 .ranked-row .row-viewport { padding: 20px 0; margin: -20px 0; }
 .row-track.ranked { padding-left: 8.5%; gap: 34px; }
 .row-nav {
@@ -253,8 +264,8 @@ a { color: inherit; text-decoration: none; }
 .card-poster { width: clamp(150px, 13vw, 210px); }
 .card.ranked { margin-left: 96px; }
 .card-rank {
-  /* El borde derecho del número queda fijo respecto a su card: así 1 y 10
-     están alineados entre sí y con la tarjeta que les corresponde. */
+  /* El borde derecho del nÃºmero queda fijo respecto a su card: asÃ­ 1 y 10
+     estÃ¡n alineados entre sÃ­ y con la tarjeta que les corresponde. */
   position: absolute; right: calc(100% - 18px); bottom: -4px; z-index: 0;
   font-family: 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
   font-size: clamp(6.2rem, 8.6vw, 9.5rem); font-weight: 900; line-height: 0.72;
@@ -286,7 +297,7 @@ a { color: inherit; text-decoration: none; }
   position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,0.22) 100%);
 }
-/* Título/logo con el mismo criterio que el hero. */
+/* TÃ­tulo/logo con el mismo criterio que el hero. */
 .card-titlebar {
   position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 2;
   display: flex; align-items: flex-end; pointer-events: none;
