@@ -2,6 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/api/tmdb/:path*",
+      "destination": "/api/tmdb?__path=:path*"
+    },
+    {
+      "source": "/api/tvshow/:path*",
+      "destination": "/api/tvshow?__path=:path*"
+    },
+    {
       "source": "/api/intro/:path*",
       "destination": "https://api.theintrodb.org/v4/:path*"
     }
