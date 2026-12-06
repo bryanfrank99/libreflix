@@ -14,7 +14,11 @@ export function useLocalStorage(key, initialValue) {
     (next) => {
       setValue((current) => {
         const resolved = typeof next === 'function' ? next(current) : next
-        localStorage.setItem(key, JSON.stringify(resolved))
+        try {
+          localStorage.setItem(key, JSON.stringify(resolved))
+        } catch {
+          // Evita romper la UI si el almacenamiento falla (cuota, datos no serializables, etc.).
+        }
         return resolved
       })
     },

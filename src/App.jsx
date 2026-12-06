@@ -24,6 +24,27 @@ import { useLocalStorage } from './hooks/useLocalStorage'
 const EMPTY_CATALOG = { movies: [], series: [], all: [], byId: new Map() }
 const EMPTY_ROWS = { top: [], movies: [], series: [], vidara: [], doodstream: [], recent: [] }
 
+function toStorable(item) {
+  if (!item?.id) return null
+  return {
+    id: item.id,
+    media_type: mediaType(item),
+    title: titleOf(item),
+    original_title: item.original_title || null,
+    name: item.name || null,
+    original_name: item.original_name || null,
+    year: item.year ?? null,
+    poster_path: item.poster_path || null,
+    backdrop_path: item.backdrop_path || null,
+    backdropIsPoster: Boolean(item.backdropIsPoster),
+    overview: item.overview || null,
+    vote_average: item.vote_average ?? null,
+    genre_ids: Array.isArray(item.genre_ids) ? item.genre_ids : [],
+    release_date: item.release_date || null,
+    first_air_date: item.first_air_date || null,
+  }
+}
+
 export default function App() {
   const t = useT()
   const [view, setView] = useState('home')
@@ -109,23 +130,25 @@ export default function App() {
 
   const myListKeys = useMemo(() => myList.map(keyOf), [myList])
   const myListItems = useMemo(
-    () => myList.map((entry) => catalog.byId.get(keyOf(entry))).filter(Boolean),
+    () => myList.map((entry) => catalog.byId.get(keyOf(entry)) || entry).filter(Boolean),
     [myList, catalog],
   )
 
   const continueItems = useMemo(() => continueWatching
     .filter((entry) => entry?.id && mediaType(entry) && entry.progress > 0 && entry.duration > 0)
     .filter((entry) => entry.progress / entry.duration < 0.95)
-    .map((entry) => freshContinueEntry(catalog, entry))
+    .map((entry) => freshContinueEntry(catalog, entry) || entry)
     .filter(Boolean)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)), [continueWatching, catalog])
 
   const toggleList = useCallback((item) => {
+    const minimal = toStorable(item)
+    if (!minimal) return
     setMyList((current) => {
-      const key = keyOf(item)
+      const key = keyOf(minimal)
       return current.some((entry) => keyOf(entry) === key)
         ? current.filter((entry) => keyOf(entry) !== key)
-        : [item, ...current]
+        : [minimal, ...current.filter((entry) => keyOf(entry) !== key)]
     })
   }, [setMyList])
 
@@ -197,15 +220,7 @@ export default function App() {
 
     const completed = progress / dur >= 0.95
     const entry = {
-      id: base.id,
-      media_type: type,
-      title: titleOf(base),
-      original_title: base.original_title || null,
-      year: base.year,
-      poster_path: base.poster_path,
-      backdrop_path: base.backdrop_path,
-      backdropIsPoster: base.backdropIsPoster,
-      overview: base.overview,
+      ...toStorable(base),
       season: playedSeason,
       episode: playedEpisode,
       progress,
