@@ -9,8 +9,7 @@ function normalizeLanguage(value) {
 }
 
 const defaults = {
-  // Las credenciales se leen del entorno del servidor; no se editan en Ajustes.
-  tmdbToken: import.meta.env.VITE_TMDB_TOKEN || '',
+  // Las credenciales se leen únicamente en el servidor (/api/*).
   language: 'es',
   autoplay: true,
 }
@@ -53,5 +52,5 @@ export function isV4Token(token) {
 }
 
 export function hasTmdbConfig() {
-  return Boolean(loadSettings().tmdbToken)
+  return true
 }

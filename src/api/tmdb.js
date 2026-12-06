@@ -60,23 +60,25 @@ function imageLanguages() {
 }
 
 async function request(path, params = {}) {
-  const { tmdbToken, language } = loadSettings()
-  if (!tmdbToken) {
-    throw new ApiError('Falta el token de TMDB en la configuración del servidor (.env).', 'tmdb_missing')
-  }
+  const { language } = loadSettings()
 
   const search = new URLSearchParams({ language, ...params })
   const response = await fetch(`/api/tmdb${path}?${search}`, {
-    headers: { accept: 'application/json', 'x-tmdb-token': tmdbToken },
+    headers: { accept: 'application/json' },
   })
 
   if (!response.ok) {
     let detail = ''
+    let code = ''
     try {
       const body = await response.json()
-      detail = body.status_message || body.message || ''
+      detail = body.status_message || body.message || body.error || ''
+      code = body.code || ''
     } catch {
       /* respuesta no JSON */
+    }
+    if (code === 'tmdb_missing') {
+      throw new ApiError('Falta TMDB_TOKEN en las variables de entorno del servidor.', 'tmdb_missing')
     }
     if (response.status === 401) {
       throw new ApiError('Token de TMDB inválido. Revisa la configuración del servidor.', 'tmdb_unauthorized')

@@ -230,10 +230,6 @@ function normalizeTmdbResult(raw, hint) {
 }
 
 export async function loadCatalog() {
-  if (!loadSettings().tmdbToken) {
-    throw new CatalogError('Falta el token de TMDB en la configuración del servidor (.env).', 'tmdb_missing')
-  }
-
   const results = await Promise.allSettled(CATALOG_REQUESTS.map(([, request]) => request()))
   if (!results.some((result) => result.status === 'fulfilled')) {
     const reason = results.find((result) => result.status === 'rejected')?.reason
@@ -460,8 +456,6 @@ function applyTmdbMetadata(item, entry) {
  * traía el listado.
  */
 export async function enrichCatalog(catalog, { onProgress, signal, concurrency = 10 } = {}) {
-  if (!loadSettings().tmdbToken) return catalog
-
   const cache = getTmdbCache()
   let done = 0
 
@@ -491,7 +485,7 @@ export async function enrichCatalog(catalog, { onProgress, signal, concurrency =
 
 /** Carga los datos pesados (videos, similares, temporadas) solo cuando se abren. */
 export async function ensureFullMetadata(item) {
-  if (!item || !loadSettings().tmdbToken) return item
+  if (!item) return item
 
   const cache = getTmdbCache()
   const cacheKey = tmdbCacheKey(item)
@@ -571,8 +565,6 @@ export async function searchCatalog(catalog, query) {
     ...castNames(item.cast),
     ...(item.providers || []),
   ].some((value) => value != null && String(value).toLocaleLowerCase().includes(search)))
-
-  if (!loadSettings().tmdbToken) return local
 
   try {
     const data = await tmdb.search(query.trim())

@@ -85,6 +85,17 @@ Con un token configurado, Libreflix muestra:
 
 El token se lee de `.env` y viaja como cabecera `x-tmdb-token` a `/api/tmdb`. El proxy lo transforma en `Authorization: Bearer` (v4) o `api_key` (v3). Los metadatos se cachean 7 días **por idioma** en `libreflix.tmdb.cache.v1`.
 
+## Despliegue en Vercel
+
+El proyecto incluye funciones serverless en `api/` y reglas de enrutamiento en `vercel.json`:
+
+1. Sube el repositorio a GitHub/GitLab/Bitbucket e impórtalo en Vercel (Framework Preset: **Vite**).
+2. En **Settings → Environment Variables** de Vercel, configura:
+   - `TMDB_TOKEN`: tu token de TMDB (v4 o v3).
+   - `TVSHOW_API_KEY`: tu clave de API-TVSHOW.
+   - `STREAM_TOKEN_SECRET`: una cadena aleatoria larga (por ejemplo `openssl rand -hex 32`) para cifrar los tokens *stateless* de `/api/stream`.
+3. Despliega. Las rutas `/api/tmdb/*`, `/api/tvshow/*`, `/api/resolve`, `/api/playmogo/resolve` y `/api/stream` se ejecutan como Serverless Functions, y `/api/intro/*` se redirige mediante `vercel.json`.
+
 ## Scripts
 
 - `npm run dev` - desarrollo con Vite
