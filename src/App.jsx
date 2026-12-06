@@ -1,0 +1,362 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Header from './components/Header'
+import Hero from './components/Hero'
+import ContentRow from './components/ContentRow'
+import DetailModal from './components/DetailModal'
+import Player from './components/Player'
+import SearchOverlay from './components/SearchOverlay'
+import {
+  buildRows,
+  continueKeyOf,
+  enrichCatalog,
+  ensureFullMetadata,
+  findEpisode,
+  freshContinueEntry,
+  keyOf,
+  loadCatalog,
+  mediaType,
+  titleOf,
+} from './api/catalog'
+import { loadSettings, subscribeSettings } from './config'
+import { translate, useT } from './i18n'
+import { useLocalStorage } from './hooks/useLocalStorage'
+
+const EMPTY_CATALOG = { movies: [], series: [], all: [], byId: new Map() }
+const EMPTY_ROWS = { top: [], movies: [], series: [], vidara: [], doodstream: [], recent: [] }
+
+export default function App() {
+  const t = useT()
+  const [view, setView] = useState('home')
+  const [scrolled, setScrolled] = useState(false)
+  const [catalog, setCatalog] = useState(EMPTY_CATALOG)
+  const [rows, setRows] = useState(EMPTY_ROWS)
+  const [hero, setHero] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selected, setSelected] = useState(null)
+  const [playing, setPlaying] = useState(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [, forceMetadataRefresh] = useState(0)
+  const [myList, setMyList] = useLocalStorage('libreflix.mylist', [])
+  const [continueWatching, setContinueWatching] = useLocalStorage('libreflix.continue', [])
+  const [feedbackMap, setFeedbackMap] = useLocalStorage('libreflix.feedback', {})
+
+  const progressStateRef = useRef({ key: '', lastProgress: 0 })
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  const enrichAbortRef = useRef(null)
+
+  const load = useCallback(async () => {
+    enrichAbortRef.current?.abort()
+    const controller = new AbortController()
+    enrichAbortRef.current = controller
+
+    setLoading(true)
+    setError('')
+    try {
+      const next = await loadCatalog()
+      if (controller.signal.aborted) return
+
+      setCatalog(next)
+      setRows(buildRows(next))
+      const best = [...next.all].sort((a, b) =>
+        (b.popularity || b.vote_average || 0) - (a.popularity || a.vote_average || 0),
+      )[0]
+      setHero((current) => {
+        const currentFresh = current && next.byId.get(keyOf(current))
+        return currentFresh || best || null
+      })
+      setLoading(false)
+
+      enrichCatalog(next, {
+        signal: controller.signal,
+        concurrency: 10,
+        onProgress: () => {
+          if (controller.signal.aborted) return
+          setCatalog({ ...next })
+          setRows(buildRows(next))
+        },
+      }).catch(() => {})
+
+      if (best) void ensureFullMetadata(best).then(() => forceMetadataRefresh((value) => value + 1))
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err.message || translate('app.loadError'))
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => () => enrichAbortRef.current?.abort(), [])
+
+  const tmdbConfigRef = useRef((() => {
+    const { tmdbToken, language } = loadSettings()
+    return `${tmdbToken}|${language}`
+  })())
+  useEffect(() => subscribeSettings((event) => {
+    const settings = event?.detail || loadSettings()
+    const signature = `${settings.tmdbToken}|${settings.language}`
+    if (signature === tmdbConfigRef.current) return
+    tmdbConfigRef.current = signature
+    load()
+  }), [load])
+
+  const myListKeys = useMemo(() => myList.map(keyOf), [myList])
+  const myListItems = useMemo(
+    () => myList.map((entry) => catalog.byId.get(keyOf(entry))).filter(Boolean),
+    [myList, catalog],
+  )
+
+  const continueItems = useMemo(() => continueWatching
+    .filter((entry) => entry?.id && mediaType(entry) && entry.progress > 0 && entry.duration > 0)
+    .filter((entry) => entry.progress / entry.duration < 0.95)
+    .map((entry) => freshContinueEntry(catalog, entry))
+    .filter(Boolean)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)), [continueWatching, catalog])
+
+  const toggleList = useCallback((item) => {
+    setMyList((current) => {
+      const key = keyOf(item)
+      return current.some((entry) => keyOf(entry) === key)
+        ? current.filter((entry) => keyOf(entry) !== key)
+        : [item, ...current]
+    })
+  }, [setMyList])
+
+  const upsertContinueWatching = useCallback((entry) => {
+    const key = continueKeyOf(entry, entry.season, entry.episode)
+    setContinueWatching((current) => [
+      entry,
+      ...current.filter((item) => continueKeyOf(item, item.season, item.episode) !== key),
+    ].slice(0, 20))
+  }, [setContinueWatching])
+
+  const removeContinueWatching = useCallback((item) => {
+    const key = continueKeyOf(item, item.season, item.episode)
+    setContinueWatching((current) => current.filter(
+      (entry) => continueKeyOf(entry, entry.season, entry.episode) !== key,
+    ))
+  }, [setContinueWatching])
+
+  const openPlay = useCallback(async (item, season, episode) => {
+    await ensureFullMetadata(item)
+    forceMetadataRefresh((value) => value + 1)
+    const isSeries = mediaType(item) === 'tv'
+    const firstEpisode = isSeries ? item.episodes?.[0] : null
+    const requestedSeason = season ?? item?.season
+    const requestedEpisode = episode ?? item?.episode
+    const saved = continueWatching.find((entry) =>
+      continueKeyOf(entry, entry.season, entry.episode)
+        === continueKeyOf(item, requestedSeason, requestedEpisode),
+    )
+
+    let playSeason = requestedSeason ?? saved?.season ?? firstEpisode?.season
+    let playEpisode = requestedEpisode ?? saved?.episode ?? firstEpisode?.episode
+    if (isSeries && !findEpisode(item, playSeason, playEpisode)) {
+      playSeason = firstEpisode?.season
+      playEpisode = firstEpisode?.episode
+    }
+
+    const requestedSameEpisode = requestedSeason == null || requestedEpisode == null
+      || (Number(requestedSeason) === Number(saved?.season) && Number(requestedEpisode) === Number(saved?.episode))
+    const startAt = saved?.progress > 15 && requestedSameEpisode ? saved.progress : 0
+    progressStateRef.current = {
+      key: continueKeyOf(item, playSeason, playEpisode),
+      lastProgress: startAt,
+    }
+
+    setPlaying({ item, season: playSeason, episode: playEpisode, startAt })
+  }, [continueWatching])
+
+  const openInfo = useCallback(async (item) => {
+    await ensureFullMetadata(item)
+    forceMetadataRefresh((value) => value + 1)
+    setSelected(item)
+  }, [])
+
+  const reportProgress = useCallback(({ currentTime, duration, item, season, episode }) => {
+    const base = item
+    const progress = Math.floor(currentTime || 0)
+    const dur = Math.floor(duration || 0)
+    if (!base?.id || dur <= 0 || progress < 1) return
+
+    const type = mediaType(base)
+    const playedSeason = type === 'tv' ? Number(season || 0) : 0
+    const playedEpisode = type === 'tv' ? Number(episode || 0) : 0
+    const key = continueKeyOf(base, playedSeason, playedEpisode)
+
+    const state = progressStateRef.current
+    if (state.key !== key) progressStateRef.current = { key, lastProgress: progress }
+    else progressStateRef.current.lastProgress = progress
+
+    const completed = progress / dur >= 0.95
+    const entry = {
+      id: base.id,
+      media_type: type,
+      title: titleOf(base),
+      original_title: base.original_title || null,
+      year: base.year,
+      poster_path: base.poster_path,
+      backdrop_path: base.backdrop_path,
+      backdropIsPoster: base.backdropIsPoster,
+      overview: base.overview,
+      season: playedSeason,
+      episode: playedEpisode,
+      progress,
+      duration: dur,
+      updatedAt: Date.now(),
+    }
+
+    if (completed) removeContinueWatching(entry)
+    else upsertContinueWatching(entry)
+  }, [removeContinueWatching, upsertContinueWatching])
+
+  const setReaction = useCallback((item, reaction) => {
+    if (!item?.id) return
+    const key = keyOf(item)
+    setFeedbackMap((current) => {
+      const next = { ...(current || {}) }
+      if (next[key] === reaction) delete next[key]
+      else next[key] = reaction
+      return next
+    })
+  }, [setFeedbackMap])
+
+  const heroInList = hero ? myListKeys.includes(keyOf(hero)) : false
+
+  const visibleRows = useMemo(() => {
+    const baseRows = [
+      ['row.continueWatching', continueItems],
+      ['row.top10', rows.top],
+      ['row.moviesAvailable', rows.movies],
+      ['row.seriesAvailable', rows.series],
+      ['row.recent', rows.recent],
+    ]
+
+    const onlyType = (type) => baseRows.map(([key, items]) => [
+      key,
+      items.filter((item) => mediaType(item) === type),
+    ])
+
+    const byView = {
+      home: baseRows,
+      series: onlyType('tv'),
+      movies: onlyType('movie'),
+      new: [baseRows[0], baseRows[1], baseRows[4], baseRows[2], baseRows[3]],
+      mylist: [['nav.mylist', myListItems]],
+    }
+    return byView[view] || byView.home
+  }, [view, rows, myListItems, continueItems])
+
+  const showHero = view !== 'mylist'
+
+  return (
+    <div className="app">
+      <Header
+        view={view}
+        onNavigate={setView}
+        onSearch={() => setSearchOpen(true)}
+        scrolled={scrolled}
+      />
+
+      {showHero && (
+        <Hero
+          item={hero}
+          onPlay={(item) => openPlay(item)}
+          onInfo={openInfo}
+          onList={toggleList}
+          inList={heroInList}
+        />
+      )}
+
+      <main className={`catalog ${showHero ? 'overlaps-hero' : 'page-top'}`}>
+        {loading && <div className="catalog-state">{t('app.loading')}</div>}
+
+        {!loading && error && (
+          <div className="catalog-state error">
+            <h2>{t('app.loadError')}</h2>
+            <p>{error}</p>
+            <div className="catalog-state-actions">
+              <button className="btn btn-primary" onClick={load}>{t('app.retry')}</button>
+            </div>
+          </div>
+        )}
+
+        {!loading && !error && view === 'mylist' && myListItems.length === 0 && (
+          <div className="catalog-state">
+            <h2>{t('app.emptyListTitle')}</h2>
+            <p>{t('app.emptyListText')}</p>
+          </div>
+        )}
+
+        {!error && visibleRows.map(([key, items]) => (
+          <ContentRow
+            key={key}
+            title={t(key)}
+            items={items}
+            onSelect={openInfo}
+            onPlay={(item) => openPlay(item)}
+            onList={toggleList}
+            myList={myListKeys}
+            ranked={key === 'row.top10'}
+          />
+        ))}
+      </main>
+
+      {selected && (
+        <DetailModal
+          item={selected}
+          catalog={catalog}
+          onClose={() => setSelected(null)}
+          onPlay={(item, season, episode) => openPlay(item, season, episode)}
+          onList={toggleList}
+          onSelect={openInfo}
+          inList={myListKeys.includes(keyOf(selected))}
+          myList={myListKeys}
+          feedback={feedbackMap[keyOf(selected)] || null}
+          onFeedback={(reaction) => setReaction(selected, reaction)}
+        />
+      )}
+
+      {playing && (
+        <Player
+          item={playing.item}
+          season={playing.season}
+          episode={playing.episode}
+          startAt={playing.startAt || 0}
+          onClose={() => setPlaying(null)}
+          onSelectEpisode={(nextSeason, nextEpisode) => {
+            progressStateRef.current = {
+              key: continueKeyOf(playing.item, nextSeason, nextEpisode),
+              lastProgress: 0,
+            }
+            setPlaying((current) => current && ({
+              ...current,
+              season: nextSeason,
+              episode: nextEpisode,
+              startAt: 0,
+            }))
+          }}
+          onProgress={reportProgress}
+        />
+      )}
+
+      {searchOpen && (
+        <SearchOverlay
+          catalog={catalog}
+          onClose={() => setSearchOpen(false)}
+          onSelect={openInfo}
+          onPlay={(item) => openPlay(item)}
+          onList={toggleList}
+          myList={myListKeys}
+        />
+      )}
+    </div>
+  )
+}
