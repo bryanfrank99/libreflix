@@ -555,8 +555,7 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
 
         {status === 'loading' && (
           <div className="player-state">
-            <Loader2 size={42} className="spin" />
-            <p>{t('player.resolving')}</p>
+            <Loader2 size={56} className="spin" />
           </div>
         )}
 
