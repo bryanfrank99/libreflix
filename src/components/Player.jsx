@@ -191,28 +191,41 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
     setError('')
     setSources([])
     setSelected(0)
+    const startedAt = Date.now()
+
+    const withTimeout = (promise, ms, fallbackValue) => Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms)),
+    ])
 
     const local = servers.length
-      ? Promise.allSettled(servers.map(resolveServer)).then((results) => ({
+      ? Promise.allSettled(servers.map((server) => withTimeout(resolveServer(server), 12000, null))).then((results) => ({
         sources: results
-          .filter((result) => result.status === 'fulfilled')
+          .filter((result) => result.status === 'fulfilled' && result.value?.url)
           .map((result) => result.value),
         reason: results.find((result) => result.status === 'rejected')?.reason,
       }))
       : Promise.resolve({ sources: [], reason: null })
 
-    const remote = resolveTvshowSources(item, season, episode)
-      .catch(() => [])
+    const remote = withTimeout(
+      resolveTvshowSources(item, season, episode).catch(() => []),
+      15000,
+      [],
+    )
 
-    Promise.all([local, remote]).then(([localResult, remoteSources]) => {
+    Promise.all([local, remote]).then(async ([localResult, remoteSources]) => {
       if (!alive) return
 
       const seen = new Set()
-      const resolved = [...localResult.sources, ...remoteSources].filter((source) => {
+      const resolved = [...(localResult.sources || []), ...(remoteSources || [])].filter((source) => {
         if (!source?.url || seen.has(source.url)) return false
         seen.add(source.url)
         return true
       })
+
+      const elapsed = Date.now() - startedAt
+      if (elapsed < 700) await new Promise((resolve) => setTimeout(resolve, 700 - elapsed))
+      if (!alive) return
 
       if (!resolved.length) {
         setError(localResult.reason?.message || translate('player.noSources'))
@@ -223,6 +236,10 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
       failedSources.current = new Set()
       setSources(resolved)
       setStatus('ready')
+    }).catch((err) => {
+      if (!alive) return
+      setError(err?.message || translate('player.noSources'))
+      setStatus('error')
     })
 
     return () => { alive = false }

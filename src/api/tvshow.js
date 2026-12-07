@@ -8,10 +8,12 @@ import { mediaType } from './tmdb'
  * solo envía el TMDB ID y el idioma, nunca la clave ni URLs firmadas.
  */
 let disabled = false
+let disabledUntil = 0
 
 if (typeof window !== 'undefined') {
   window.addEventListener(SETTINGS_EVENT, () => {
     disabled = false
+    disabledUntil = 0
   })
 }
 
@@ -102,7 +104,9 @@ function hlsSourcesOf(server) {
 }
 
 export async function resolveTvshowSources(item, season, episode) {
-  if (!item?.id || disabled) return []
+  if (!item?.id) return []
+  if (disabled && Date.now() < disabledUntil) return []
+  if (disabled) disabled = false
 
   const settings = loadSettings()
   const lang = languageParam(settings.language)
@@ -126,7 +130,10 @@ export async function resolveTvshowSources(item, season, episode) {
   }
 
   if ([401, 403, 404, 410, 429].includes(response.status)) {
-    if ([401, 403].includes(response.status)) disabled = true
+    if ([401, 403].includes(response.status)) {
+      disabled = true
+      disabledUntil = Date.now() + 30000
+    }
     return []
   }
   if (!response.ok) return []

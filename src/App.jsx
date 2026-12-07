@@ -102,10 +102,19 @@ export default function App() {
           if (controller.signal.aborted) return
           setCatalog({ ...next })
           setRows(buildRows(next))
+          forceMetadataRefresh((value) => value + 1)
         },
+      }).then(() => {
+        if (controller.signal.aborted) return
+        setCatalog({ ...next })
+        setRows(buildRows(next))
+        forceMetadataRefresh((value) => value + 1)
       }).catch(() => {})
 
-      if (best) void ensureFullMetadata(best).then(() => forceMetadataRefresh((value) => value + 1))
+      if (best) void ensureFullMetadata(best).then(() => {
+        if (controller.signal.aborted) return
+        forceMetadataRefresh((value) => value + 1)
+      })
     } catch (err) {
       if (!controller.signal.aborted) setError(err.message || translate('app.loadError'))
     } finally {
@@ -168,8 +177,12 @@ export default function App() {
   }, [setContinueWatching])
 
   const openPlay = useCallback(async (item, season, episode) => {
-    await ensureFullMetadata(item)
-    forceMetadataRefresh((value) => value + 1)
+    try {
+      await ensureFullMetadata(item)
+      forceMetadataRefresh((value) => value + 1)
+    } catch {
+      // Abrimos el reproductor igual; la resoluci?n de fuentes tiene su propio manejo de errores.
+    }
     const isSeries = mediaType(item) === 'tv'
     const firstEpisode = isSeries ? item.episodes?.[0] : null
     const requestedSeason = season ?? item?.season
