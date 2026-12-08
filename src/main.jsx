@@ -35,13 +35,20 @@ function loadAdsterraAds() {
 function armAggressiveClickAds() {
   const url = ADSTERRA.smartlink
   if (!url) return
-  let last = 0
-  const cooldownMs = 5000 // agresivo: abre smartlink en clicks de usuario con cooldown corto
+  const cooldownMs = 5 * 60 * 1000 // máx. 1 apertura cada 5 minutos
+  const storageKey = 'libreflix.smartlinkAt'
+
+  const getLast = () => {
+    try { return Number(localStorage.getItem(storageKey)) || 0 } catch { return 0 }
+  }
+  const markLast = (ts) => {
+    try { localStorage.setItem(storageKey, String(ts)) } catch {}
+  }
 
   const openAd = () => {
     const now = Date.now()
-    if (now - last < cooldownMs) return
-    last = now
+    if (now - getLast() < cooldownMs) return
+    markLast(now)
     try {
       // window.open en gesto real de usuario (click): permite popup/popunder.
       const w = window.open(url, '_blank')
@@ -64,7 +71,7 @@ function armAggressiveClickAds() {
       if (target.closest('.adsterra-close')) return
       const link = target.closest('a[href]')
       if (link && link.getAttribute('href') === url) {
-        last = Date.now() // el propio smartlink ya se abrió
+        markLast(Date.now()) // el propio smartlink ya se abrió
         return
       }
       // Cualquier click interactivo dentro de la app.

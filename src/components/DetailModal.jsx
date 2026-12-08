@@ -265,7 +265,6 @@ export default function DetailModal({
 
           <div className="detail-ad-block">
             <AdsterraBanner size="300x250" />
-            <AdsterraBanner size="300x250" />
           </div>
 
           <div className="detail-info-grid">

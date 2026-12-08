@@ -6,7 +6,6 @@ import DetailModal from './components/DetailModal'
 import Player from './components/Player'
 import SearchOverlay from './components/SearchOverlay'
 import { AdsterraBanner, AdsterraNative } from './ads/AdsterraSlots'
-import { ADSTERRA } from './ads/adsterra'
 import {
   buildRows,
   continueKeyOf,
@@ -325,11 +324,6 @@ export default function App() {
           </div>
         )}
 
-        <div className="adsterra-inline-block">
-          <AdsterraBanner size="728x90" />
-          <AdsterraBanner size="320x50" />
-        </div>
-
         {!error && visibleRows.map(([key, items], index) => (
           <div key={key} className="catalog-row-block">
             <ContentRow
@@ -341,41 +335,27 @@ export default function App() {
               myList={myListKeys}
               ranked={key === 'row.top10'}
             />
-            {(index === 0 || index === 2) && (
+            {key === 'row.top10' && items.length > 0 && (
               <div className="adsterra-inline-block">
-                <AdsterraBanner size="300x250" />
-                <AdsterraBanner size="468x60" />
+                <AdsterraBanner size="728x90" />
+                <AdsterraBanner size="320x50" />
+              </div>
+            )}
+            {key === 'row.moviesAvailable' && items.length > 0 && (
+              <div className="adsterra-inline-block">
                 <AdsterraBanner size="300x250" />
               </div>
             )}
           </div>
         ))}
       </main>
-      <div className="adsterra-inline-block">
-        <AdsterraBanner size="728x90" />
-        <AdsterraBanner size="468x60" />
-      </div>
 
       <footer className="adsterra-footer">
         <div className="adsterra-footer-inner">
-          <div className="adsterra-footer-banners">
-            <AdsterraBanner size="300x250" />
-            <AdsterraBanner size="320x50" />
-            <AdsterraBanner size="160x300" />
-            <AdsterraBanner size="300x250" />
-            <AdsterraBanner size="160x600" />
-          </div>
           <AdsterraNative />
-          <AdsterraBanner size="728x90" />
         </div>
       </footer>
 
-      <div className="adsterra-sticky-bottom" aria-label="Publicidad">
-        <AdsterraBanner size="320x50" />
-        <AdsterraBanner size="468x60" />
-        <a className="adsterra-smartlink" href={ADSTERRA.smartlink} target="_blank" rel="noreferrer noopener sponsored">Abrir oferta</a>
-        <button className="adsterra-close" type="button" onClick={(e)=> e.currentTarget.parentElement.style.display='none'} aria-label="Cerrar">×</button>
-      </div>
       {selected && (
         <DetailModal
           item={selected}

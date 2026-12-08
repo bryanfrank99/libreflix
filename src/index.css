@@ -1307,6 +1307,7 @@ a { color: inherit; text-decoration: none; }
 
 
 /* Adsterra */
+.adsterra-inline-block { display: flex; justify-content: center; margin: 14px auto 6px; padding: 0 16px; }
 .adsterra-footer { position: relative; z-index: 2; padding: 24px 4vw 40px; border-top: 1px solid rgba(255,255,255,0.08); background: #0b0b0b; }
 .adsterra-footer-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .adsterra-footer-banners { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px; }
@@ -1314,6 +1315,10 @@ a { color: inherit; text-decoration: none; }
 .adsterra-banner iframe { display: block; max-width: 100%; background: transparent; }
 .adsterra-native { width: min(100%, 900px); min-height: 1px; }
 .adsterra-smartlink { color: #b3b3b3; font-size: 13px; text-decoration: underline; }
+.detail-ad-block { display: flex; justify-content: center; margin: 22px 0; }
+@media (min-width: 761px) {
+  .adsterra-320x50 { display: none; }
+}
 @media (max-width: 760px) {
   .adsterra-728x90, .adsterra-468x60, .adsterra-160x600 { display: none; }
 }
