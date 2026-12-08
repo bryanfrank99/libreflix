@@ -10,16 +10,24 @@ export function AdsterraBanner({ size, className = '' }) {
     if (!conf || !host) return
 
     host.innerHTML = ''
+
+    // Iframe con srcdoc SIN sandbox:
+    // - Cada banner tiene su propio documento => atOptions aislado (sin carreras
+    //   entre banners simultáneos que comparten el global).
+    // - Hereda el origen del padre => localStorage/cookies funcionan. Con sandbox
+    //   sin allow-same-origin el origen es opaco y los scripts de Adsterra fallan
+    //   antes de insertar el creativo (banners vacíos).
+    // - Sin atributo sandbox => no aparece el warning de Firefox.
+    // - <!DOCTYPE html> como primer carácter => Standards Mode (sin Quirks).
     const iframe = document.createElement('iframe')
     iframe.width = String(conf.width)
     iframe.height = String(conf.height)
     iframe.style.border = '0'
     iframe.style.overflow = 'hidden'
+    iframe.style.display = 'block'
     iframe.scrolling = 'no'
     iframe.loading = 'lazy'
-    // Sin allow-same-origin: el contenido queda con origen opaco y no puede
-    // tocar el DOM del padre (también evita el warning de sandbox de Firefox).
-    iframe.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
+    iframe.title = 'Publicidad'
 
     const atOptions = {
       key: conf.key,
@@ -28,22 +36,14 @@ export function AdsterraBanner({ size, className = '' }) {
       width: conf.width,
       params: conf.params || {},
     }
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;overflow:hidden;background:transparent">
-<script>
-  atOptions = ${JSON.stringify(atOptions)};
-<\/script>
-<script data-cfasync="false" src="${conf.src}"><\/script>
-</body></html>`
+    iframe.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;overflow:hidden;background:transparent"><script>atOptions = ${JSON.stringify(atOptions)};<\/script><script data-cfasync="false" src="${conf.src}"><\/script></body></html>`
 
-    // srcdoc (en vez de document.write): documento limpio, DOCTYPE primero
-    // => Standards Mode, sin Quirks Mode.
-    iframe.srcdoc = html
     host.appendChild(iframe)
 
     return () => { host.innerHTML = '' }
   }, [size])
 
-  return <div ref={ref} className={`adsterra-banner adsterra-${size} ${className}`.trim()} style={{ width: ADSTERRA.banners[size]?.width, height: ADSTERRA.banners[size]?.height, maxWidth: '100%' }} />
+  return <div ref={ref} className={`adsterra-banner adsterra-${size} ${className}`.trim()} style={{ width: ADSTERRA.banners[size]?.width, height: ADSTERRA.banners[size]?.height, maxWidth: '100%', margin: '0 auto' }} />
 }
 
 export function AdsterraNative() {
