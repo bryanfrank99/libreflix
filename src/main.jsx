@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import { ADSTERRA } from './ads/adsterra'
 
 function injectExternalScript(src, attrs = {}) {
   const value = String(src || '').trim()
@@ -11,25 +12,23 @@ function injectExternalScript(src, attrs = {}) {
   const script = document.createElement('script')
   script.src = value
   script.async = true
-  script.type = 'text/javascript'
   script.dataset.src = value
   for (const [key, attr] of Object.entries(attrs)) {
     if (attr === false || attr == null) continue
     script.setAttribute(key, attr === true ? '' : String(attr))
   }
-  document.head.appendChild(script)
+  ;(document.body || document.head).appendChild(script)
 }
 
-function loadProfitonAds() {
-  const shuffle = import.meta.env.VITE_PROFITON_SHUFFLE_SRC
-  const pop = import.meta.env.VITE_PROFITON_POP_SRC
-  const commonAttrs = { 'data-cfasync': 'false' }
-
-  injectExternalScript(shuffle, commonAttrs)
-  injectExternalScript(pop, commonAttrs)
+function loadAdsterraAds() {
+  // Globales (se cargan una vez): Popunder + Social Bar
+  const globals = [ADSTERRA.popunderSrc, ADSTERRA.socialBarSrc]
+  for (const src of globals) {
+    injectExternalScript(src, { 'data-cfasync': 'false' })
+  }
 }
 
-loadProfitonAds()
+loadAdsterraAds()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
