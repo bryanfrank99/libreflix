@@ -262,6 +262,11 @@ export default function DetailModal({
             </div>
           )}
 
+          <div className="detail-ad-block">
+            <AdsterraBanner size="300x250" />
+            <AdsterraBanner size="300x250" />
+          </div>
+
           <div className="detail-info-grid">
             {genres.length > 0 && (
               <div className="detail-section">
@@ -300,6 +305,10 @@ export default function DetailModal({
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="detail-ad-block">
+            <AdsterraNative />
           </div>
 
           {similar.length > 0 && (

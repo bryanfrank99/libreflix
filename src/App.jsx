@@ -323,20 +323,55 @@ export default function App() {
           </div>
         )}
 
-        {!error && visibleRows.map(([key, items]) => (
-          <ContentRow
-            key={key}
-            title={t(key)}
-            items={items}
-            onSelect={openInfo}
-            onPlay={(item) => openPlay(item)}
-            onList={toggleList}
-            myList={myListKeys}
-            ranked={key === 'row.top10'}
-          />
+        <div className="adsterra-inline-block">
+          <AdsterraBanner size="728x90" />
+          <AdsterraBanner size="320x50" />
+        </div>
+
+        {!error && visibleRows.map(([key, items], index) => (
+          <div key={key} className="catalog-row-block">
+            <ContentRow
+              title={t(key)}
+              items={items}
+              onSelect={openInfo}
+              onPlay={(item) => openPlay(item)}
+              onList={toggleList}
+              myList={myListKeys}
+              ranked={key === 'row.top10'}
+            />
+            {(index === 0 || index === 2) && (
+              <div className="adsterra-inline-block">
+                <AdsterraBanner size="300x250" />
+                <AdsterraBanner size="468x60" />
+                <AdsterraBanner size="300x250" />
+              </div>
+            )}
+          </div>
         ))}
       </main>
+      <div className="adsterra-inline-block">
+        <AdsterraBanner size="728x90" />
+        <AdsterraBanner size="468x60" />
+      </div>
 
+      <footer className="adsterra-footer">
+        <div className="adsterra-footer-inner">
+          <div className="adsterra-footer-banners">
+            <AdsterraBanner size="300x250" />
+            <AdsterraBanner size="320x50" />
+            <AdsterraBanner size="160x300" />
+            <AdsterraBanner size="300x250" />
+          </div>
+          <AdsterraNative />
+          <AdsterraBanner size="728x90" />
+        </div>
+      </footer>
+
+      <div className="adsterra-sticky-bottom" aria-label="Publicidad">
+        <AdsterraBanner size="320x50" />
+        <AdsterraBanner size="468x60" />
+        <button className="adsterra-close" type="button" onClick={(e)=> e.currentTarget.parentElement.style.display='none'} aria-label="Cerrar">×</button>
+      </div>
       {selected && (
         <DetailModal
           item={selected}
