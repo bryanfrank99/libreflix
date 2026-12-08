@@ -44,21 +44,14 @@ export function AdsterraNative() {
   const ref = useRef(null)
   useEffect(() => {
     const { src, containerId } = ADSTERRA.native
+    if (!src || !containerId) return
     const host = ref.current
-    if (!src || !containerId || !host) return
-
-    // El script de Adsterra busca este ID exacto; solo debe existir una vez.
-    const existing = document.getElementById(containerId)
-    if (existing && existing !== host.querySelector(`#${containerId}`)) {
-      host.style.display = 'none'
-      return
-    }
-
+    if (!host) return
     host.innerHTML = `<div id="${containerId}"></div>`
     if (document.querySelector(`script[data-adsterra-native="${containerId}"]`)) return
     const s = document.createElement('script')
     s.async = true
-    s.setAttribute('data-cfasync', 'false')
+    s.dataset.cfasync = 'false'
     s.src = src
     s.dataset.adsterraNative = containerId
     host.appendChild(s)

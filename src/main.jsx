@@ -32,13 +32,52 @@ function loadAdsterraAds() {
   }
 }
 
-// Diferir scripts globales para no bloquear el primer render (evita pantalla negra
-// si un script de terceros falla o tarda en ejecutarse).
-if (typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    window.setTimeout(loadAdsterraAds, 600)
-  }, { once: true })
+function armAggressiveClickAds() {
+  const url = ADSTERRA.smartlink
+  if (!url) return
+  let last = 0
+  const cooldownMs = 5000 // agresivo: abre smartlink en clicks de usuario con cooldown corto
+
+  const openAd = () => {
+    const now = Date.now()
+    if (now - last < cooldownMs) return
+    last = now
+    try {
+      // window.open en gesto real de usuario (click): permite popup/popunder.
+      const w = window.open(url, '_blank')
+      if (w) {
+        try { w.opener = null } catch {}
+        try { w.blur() } catch {}
+        try { window.focus() } catch {}
+      } else {
+        // Fallback: si el popup fue bloqueado, navega la pestaña actual solo en clicks de enlaces externos.
+        // (no forzamos navegación para no romper la app)
+      }
+    } catch {}
+  }
+
+  // Captura clicks reales del usuario para disparar anuncios.
+  document.addEventListener('click', (event) => {
+    try {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('.adsterra-close')) return
+      const link = target.closest('a[href]')
+      if (link && link.getAttribute('href') === url) {
+        last = Date.now() // el propio smartlink ya se abrió
+        return
+      }
+      // Cualquier click interactivo dentro de la app.
+      if (target.closest('button, a, [role="button"], .card, .card-surface, .hero, .episode-item, .content-row, .nav-item')) {
+        openAd()
+      }
+    } catch {}
+  }, { capture: true })
 }
+
+// Cargar scripts globales de Adsterra (popunder/social bar) como antes.
+loadAdsterraAds()
+armAggressiveClickAds()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
