@@ -17,22 +17,28 @@ export function AdsterraBanner({ size, className = '' }) {
     iframe.style.overflow = 'hidden'
     iframe.scrolling = 'no'
     iframe.loading = 'lazy'
-    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox')
+    // Sin allow-same-origin: el contenido queda con origen opaco y no puede
+    // tocar el DOM del padre (también evita el warning de sandbox de Firefox).
+    iframe.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
 
-    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;overflow:hidden;background:transparent">
+    const atOptions = {
+      key: conf.key,
+      format: conf.format,
+      height: conf.height,
+      width: conf.width,
+      params: conf.params || {},
+    }
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;overflow:hidden;background:transparent">
 <script>
-  atOptions = ${JSON.stringify(conf)};
+  atOptions = ${JSON.stringify(atOptions)};
 <\/script>
 <script data-cfasync="false" src="${conf.src}"><\/script>
 </body></html>`
 
+    // srcdoc (en vez de document.write): documento limpio, DOCTYPE primero
+    // => Standards Mode, sin Quirks Mode.
+    iframe.srcdoc = html
     host.appendChild(iframe)
-    const doc = iframe.contentWindow?.document
-    if (doc) {
-      doc.open()
-      doc.write(html)
-      doc.close()
-    }
 
     return () => { host.innerHTML = '' }
   }, [size])
