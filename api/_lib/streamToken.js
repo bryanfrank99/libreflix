@@ -16,7 +16,7 @@ function deriveKey() {
 }
 
 /**
- * Cifra una URL de stream y sus cabeceras opcionales en un token stateless
+ * Cifra una URL de stream y metadatos opcionales en un token stateless
  * (AES-256-GCM) válido en cualquier instancia serverless sin estado en memoria.
  */
 export function sealStreamTarget(payload, ttlMs = DEFAULT_TTL_MS) {
@@ -24,6 +24,8 @@ export function sealStreamTarget(payload, ttlMs = DEFAULT_TTL_MS) {
   const body = JSON.stringify({
     url: data.url,
     headers: data.headers || null,
+    embedUrl: data.embedUrl || null,
+    provider: data.provider || null,
     exp: Date.now() + ttlMs,
   })
 

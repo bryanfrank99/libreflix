@@ -87,6 +87,7 @@ export default async function handler(req, res) {
   if (referer) headers.Referer = referer
   if (ua) headers['User-Agent'] = ua
   if (!headers['User-Agent'] && !headers['user-agent']) headers['User-Agent'] = USER_AGENT
+  if (!headers.Accept && !headers.accept) headers.Accept = '*/*'
 
   try {
     let upstream = await fetchUpstream(parsed, headers, req.headers.range)
@@ -105,13 +106,22 @@ export default async function handler(req, res) {
       }
     }
 
-    res.statusCode = upstream.status
-
     const contentType = upstream.headers.get('content-type') || ''
     const isM3u8 =
       parsed.pathname.toLowerCase().includes('.m3u8') ||
       contentType.includes('mpegurl') ||
       contentType.includes('application/x-mpegurl')
+
+    // No reescribir errores como si fueran playlists válidas.
+    if (isM3u8 && !upstream.ok) {
+      res.statusCode = upstream.status
+      res.setHeader('content-type', 'text/plain; charset=utf-8')
+      res.setHeader('cache-control', 'no-store')
+      const detail = (await upstream.text().catch(() => '')).slice(0, 300)
+      return res.end(detail || `Upstream error ${upstream.status}`)
+    }
+
+    res.statusCode = upstream.status
 
     const skip = new Set(['connection', 'transfer-encoding', 'content-length', 'content-encoding'])
     upstream.headers.forEach((value, key) => {
