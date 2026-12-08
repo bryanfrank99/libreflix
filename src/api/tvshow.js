@@ -3,7 +3,7 @@ import { resolveDoodEmbed } from './doodstream'
 import { mediaType } from './tmdb'
 
 /**
- * API-TVSHOW: fuente HLS opcional por TMDB ID.
+ * API-TVSHOW: fuente opcional por TMDB ID.
  * El proxy /api/tvshow añade la clave del .env como x-api-key; el navegador
  * solo envía el TMDB ID y el idioma, nunca la clave ni URLs firmadas.
  */
@@ -46,9 +46,15 @@ function withTimeout(promise, ms) {
 }
 
 function isDoodEmbed(url) {
-  return typeof url === 'string'
-    && /^https?:\/\//i.test(url)
-    && /\/[ed]\/[A-Za-z0-9]+/.test(url)
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    if (/dood|playmogo|d000d|ds2play|vide0|dsvplay/.test(host)) return true
+    return /^\/[ed]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
+  } catch {
+    return false
+  }
 }
 
 function providerLabelOf(server) {
@@ -59,7 +65,7 @@ function providerLabelOf(server) {
 
   if (haystack.includes('seekee')) return 'Seekee'
   if (haystack.includes('vidara')) return 'Vidara'
-  if (/dood|playmogo|d000d/.test(haystack)) return 'DoodStream'
+  if (/dood|playmogo|d000d|ds2play|vide0|dsvplay/.test(haystack)) return 'DoodStream'
   // El servidor HLS genérico de API-TVSHOW es el proveedor Seekee.
   if (String(server?.key || '').toLowerCase() === 'hls_server') return 'Seekee'
   return 'API-TVSHOW'
@@ -88,17 +94,13 @@ function hlsSourcesOf(server) {
     })
   }
 
-  // El máster incluye todas las calidades; si falta, usamos cada variante.
+  // El máster incluye todas las calidades; si falla, probamos variantes.
   if (server?.hls_url && isPlayableHls(server.hls_url)) {
     const best = server.streams?.find((stream) => stream?.quality)?.quality
     add(server.hls_url, best || fallbackQuality)
-  } else {
-    for (const stream of server?.streams || []) add(stream?.url, stream?.quality)
   }
-
-  if (!sources.length) {
-    for (const stream of server?.streams || []) add(stream?.url, stream?.quality)
-  }
+  for (const stream of server?.streams || []) add(stream?.url, stream?.quality)
+  if (!sources.length && isPlayableHls(server?.embed_url)) add(server.embed_url, fallbackQuality)
 
   return sources
 }
@@ -145,22 +147,26 @@ export async function resolveTvshowSources(item, season, episode) {
     return []
   }
 
-  const servers = Object.entries(data?.servers || {}).map(([key, value]) => ({ key, ...value }))
+  const servers = Object.entries(data?.servers || {}).map(([key, value]) => ({ key, ...(value || {}) }))
   const sources = []
 
-  // Primero HLS: es la reproducción adaptativa y evita depender de DoodStream.
+  // Primero HLS: reproducción adaptativa y más estable.
   for (const server of servers) sources.push(...hlsSourcesOf(server))
 
-  // API-TVSHOW también entrega embeds de DoodStream sin HLS. El resolver local
-  // los convierte en MP4 directo sin dejar la URL firmada en el navegador.
-  const embeds = servers.filter((server) => isDoodEmbed(server?.embed_url) || isDoodEmbed(server?.hls_url))
-  const doodSources = await Promise.allSettled(embeds.map((server) => {
-    const provider = providerLabelOf(server)
+  // Embeds/links de DoodStream/Playmogo que entrega la API: se extraen a MP4 real.
+  const embeds = []
+  const seenEmbeds = new Set()
+  for (const server of servers) {
+    for (const candidate of [server?.embed_url, server?.hls_url, server?.url]) {
+      if (!isDoodEmbed(candidate) || seenEmbeds.has(candidate)) continue
+      seenEmbeds.add(candidate)
+      embeds.push({ url: candidate, provider: providerLabelOf(server) })
+    }
+  }
+
+  const doodSources = await Promise.allSettled(embeds.map(({ url, provider }) => {
     // Nunca dejamos que un resolver lento bloquee la reproducción HLS.
-    return withTimeout(resolveDoodEmbed(
-      server.embed_url || server.hls_url,
-      provider === 'API-TVSHOW' ? 'DoodStream' : provider,
-    ), 8000)
+    return withTimeout(resolveDoodEmbed(url, provider === 'API-TVSHOW' ? 'DoodStream' : provider), 12000)
   }))
   for (const result of doodSources) {
     if (result.status === 'fulfilled' && result.value) sources.push(result.value)

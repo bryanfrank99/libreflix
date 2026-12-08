@@ -16,6 +16,14 @@ const PLAYMOGO_HOSTS = new Set([
   'dood.re',
   'd000d.com',
   'dsvplay.com',
+  'dood.la',
+  'dood.watch',
+  'doodstream.co',
+  'dood.yt',
+  'dood.sh',
+  'dooood.com',
+  'ds2play.com',
+  'vide0.net',
 ])
 
 const CACHE_TTL_MS = 2 * 60 * 1000
@@ -30,10 +38,17 @@ function randomChars(length) {
   return result
 }
 
+function isAllowedHost(host) {
+  if (PLAYMOGO_HOSTS.has(host)) return true
+  // Permite localhost solo para pruebas locales controladas.
+  if (host === '127.0.0.1' || host === 'localhost') return true
+  return false
+}
+
 function normalizeEmbedUrl(raw) {
   const embed = new URL(raw)
   const host = embed.hostname.toLowerCase().replace(/^www\./, '')
-  if (!PLAYMOGO_HOSTS.has(host)) {
+  if (!isAllowedHost(host)) {
     const err = new Error('Dominio de DoodStream no permitido.')
     err.code = 'playmogo_bad_host'
     throw err
