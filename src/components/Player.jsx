@@ -12,8 +12,6 @@ import {
   nextEpisodeOf,
   orderedEpisodesOf,
   proxyMediaUrl,
-  resolveServer,
-  serversForPlayback,
   titleOf,
 } from '../api/catalog'
 import { activeSegment, fetchIntroSegments } from '../api/introdb'
@@ -54,9 +52,6 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
   const hasSeekedRef = useRef(false)
   const onProgressRef = useRef(onProgress)
   onProgressRef.current = onProgress
-
-  const servers = serversForPlayback(item, season, episode)
-  const serverKey = servers.map((server) => `${server.host}:${server.fileCode}`).join(',')
 
   const [sources, setSources] = useState([])
   const [selected, setSelected] = useState(0)
@@ -198,26 +193,17 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
       new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms)),
     ])
 
-    const local = servers.length
-      ? Promise.allSettled(servers.map((server) => withTimeout(resolveServer(server), 12000, null))).then((results) => ({
-        sources: results
-          .filter((result) => result.status === 'fulfilled' && result.value?.url)
-          .map((result) => result.value),
-        reason: results.find((result) => result.status === 'rejected')?.reason,
-      }))
-      : Promise.resolve({ sources: [], reason: null })
-
     const remote = withTimeout(
       resolveTvshowSources(item, season, episode).catch(() => []),
       15000,
       [],
     )
 
-    Promise.all([local, remote]).then(async ([localResult, remoteSources]) => {
+    remote.then(async (remoteSources) => {
       if (!alive) return
 
       const seen = new Set()
-      const resolved = [...(localResult.sources || []), ...(remoteSources || [])].filter((source) => {
+      const resolved = (remoteSources || []).filter((source) => {
         if (!source?.url || seen.has(source.url)) return false
         seen.add(source.url)
         return true
@@ -228,7 +214,7 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
       if (!alive) return
 
       if (!resolved.length) {
-        setError(localResult.reason?.message || translate('player.noSources'))
+        setError(translate('player.noSources'))
         setStatus('error')
         return
       }
@@ -243,7 +229,7 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
     })
 
     return () => { alive = false }
-  }, [serverKey, reloadKey, language, item?.id, season, episode])
+  }, [reloadKey, language, item?.id, season, episode])
 
   const durationBucket = Math.round(duration / 10)
   useEffect(() => {

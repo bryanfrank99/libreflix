@@ -32,11 +32,6 @@ const CATALOG_REQUESTS = [
 const TMDB_CACHE_KEY = 'libreflix.tmdb.cache.v1'
 const TMDB_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
 
-const HOST_LABELS = {
-  vidara: 'Vidara',
-  doodstream: 'DoodStream',
-}
-
 // Géneros excluidos del catálogo. 10767 es "Talk Show" en TMDB (TV).
 const BLOCKED_GENRE_IDS = new Set([10767])
 const BLOCKED_GENRE_NAMES = new Set(['talk', 'talk show', 'programa de entrevistas'])

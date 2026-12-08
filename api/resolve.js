@@ -53,58 +53,40 @@ async function resolveVidara({ fileCode, embedUrl }) {
   throw new Error('Vidara no devolvió una URL HLS disponible para este archivo.')
 }
 
-export function createResolver(getDoodSource = null) {
-  return async function handler(req, res) {
-    if (!['GET', 'POST'].includes(req.method)) {
-      return sendJson(res, 405, { error: 'Método no permitido.', code: 'method_not_allowed' })
+export default async function handler(req, res) {
+  if (!['GET', 'POST'].includes(req.method)) {
+    return sendJson(res, 405, { error: 'Método no permitido.', code: 'method_not_allowed' })
+  }
+
+  const url = new URL(req.url || '/', 'http://localhost')
+  let input = {}
+  try {
+    if (req.method === 'POST') {
+      input = await readJsonBody(req)
+    } else {
+      input = Object.fromEntries(url.searchParams)
+    }
+  } catch {
+    return sendJson(res, 400, { error: 'Petición inválida.', code: 'bad_request' })
+  }
+
+  const host = String(input.host || '').toLowerCase()
+  const fileCode = String(input.fileCode || input.file_code || '').trim()
+
+  if (!/^[A-Za-z0-9_-]{3,64}$/.test(fileCode)) {
+    return sendJson(res, 400, { error: 'Código de archivo inválido.', code: 'bad_file_code' })
+  }
+
+  try {
+    if (host === 'vidara') {
+      return sendJson(res, 200, await resolveVidara({ fileCode, embedUrl: input.embedUrl }))
     }
 
-    const url = new URL(req.url || '/', 'http://localhost')
-    let input = {}
-    try {
-      if (req.method === 'POST') {
-        input = await readJsonBody(req)
-      } else {
-        input = Object.fromEntries(url.searchParams)
-      }
-    } catch {
-      return sendJson(res, 400, { error: 'Petición inválida.', code: 'bad_request' })
-    }
-
-    const host = String(input.host || '').toLowerCase()
-    const fileCode = String(input.fileCode || input.file_code || '').trim()
-
-    if (!/^[A-Za-z0-9_-]{3,64}$/.test(fileCode)) {
-      return sendJson(res, 400, { error: 'Código de archivo inválido.', code: 'bad_file_code' })
-    }
-
-    try {
-      if (host === 'vidara') {
-        return sendJson(res, 200, await resolveVidara({ fileCode, embedUrl: input.embedUrl }))
-      }
-
-      if (host === 'doodstream' || host === 'dood') {
-        const source = getDoodSource ? await getDoodSource(fileCode) : null
-        if (!source) {
-          return sendJson(res, 404, {
-            error: 'Este archivo de DoodStream no tiene una fuente local disponible.',
-            code: 'dood_unavailable',
-          })
-        }
-        return sendJson(res, 200, {
-          ...source,
-          url: `/api/stream?source=dood&file_code=${encodeURIComponent(fileCode)}`,
-        })
-      }
-
-      return sendJson(res, 400, { error: 'Servidor no soportado.', code: 'unsupported_host' })
-    } catch (error) {
-      return sendJson(res, 502, {
-        error: error.message || 'No se pudo resolver la fuente.',
-        code: 'resolve_failed',
-      })
-    }
+    return sendJson(res, 400, { error: 'Servidor no soportado.', code: 'unsupported_host' })
+  } catch (error) {
+    return sendJson(res, 502, {
+      error: error.message || 'No se pudo resolver la fuente.',
+      code: 'resolve_failed',
+    })
   }
 }
-
-export default createResolver()

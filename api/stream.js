@@ -1,5 +1,6 @@
 import { USER_AGENT } from './_lib/http.js'
 import { sealStreamTarget, unsealStreamTarget } from './_lib/streamToken.js'
+import { resolvePlaymogoMp4 } from './playmogo/resolve.js'
 
 function toBridge(uri, base, sourceParams, isTvshow) {
   if (!uri || uri.startsWith('data:') || uri.startsWith('blob:')) return uri
@@ -26,134 +27,131 @@ function toBridge(uri, base, sourceParams, isTvshow) {
   const r = sourceParams.get('referer')
   const u = sourceParams.get('ua')
   const s = sourceParams.get('source')
-  const f = sourceParams.get('file_code')
   if (r) nextParams.set('referer', r)
   if (u) nextParams.set('ua', u)
-  if (s && f) {
-    nextParams.set('source', s)
-    nextParams.set('file_code', f)
-  }
+  if (s === 'playmogo') nextParams.set('source', s)
   return `/api/stream?${nextParams}`
 }
 
-export function createStreamHandler(getDoodSource = null) {
-  return async function handler(req, res) {
-    const params = new URL(req.url || '/', 'http://localhost').searchParams
-    const sourceParam = params.get('source')
-    const isDood = sourceParam === 'dood' || sourceParam === 'doodstream'
-    const isTvshow = sourceParam === 'tvshow'
-    const isPlaymogo = sourceParam === 'playmogo'
-
-    let target = params.get('url')
-    let storedHeaders = null
-
-    if ((isTvshow || isPlaymogo) && !target) {
-      const token = params.get('token') || ''
-      const entry = unsealStreamTarget(token)
-      if (!entry) {
-        res.statusCode = 404
-        return res.end('Stream no disponible')
-      }
-      target = entry.url
-      storedHeaders = entry.headers || null
-    }
-
-    if (isDood && !target) {
-      const fileCode = params.get('file_code') || ''
-      if (!/^[A-Za-z0-9_-]{3,64}$/.test(fileCode)) {
-        res.statusCode = 400
-        return res.end('Código de archivo inválido')
-      }
-      try {
-        const source = getDoodSource ? await getDoodSource(fileCode) : null
-        if (!source) {
-          res.statusCode = 404
-          return res.end('Fuente local no disponible')
-        }
-        target = source.url
-      } catch (error) {
-        res.statusCode = 502
-        return res.end(error.message || 'No se pudo resolver la fuente')
-      }
-    }
-
-    if (!target) {
-      res.statusCode = 400
-      return res.end('Falta el parámetro url')
-    }
-
-    let parsed
-    try {
-      parsed = new URL(target)
-    } catch {
-      res.statusCode = 400
-      return res.end('URL inválida')
-    }
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      res.statusCode = 400
-      return res.end('Protocolo no permitido')
-    }
-
-    const headers = { ...(storedHeaders || {}) }
-    const referer = params.get('referer')
-    const ua = params.get('ua')
-    if (referer) headers.Referer = referer
-    if (ua) headers['User-Agent'] = ua
-    else if (isDood) headers['User-Agent'] = USER_AGENT
-    if (req.headers.range) headers.Range = req.headers.range
-
-    try {
-      const upstream = await fetch(parsed, { headers, redirect: 'follow' })
-      res.statusCode = upstream.status
-
-      const contentType = upstream.headers.get('content-type') || ''
-      const isM3u8 =
-        parsed.pathname.toLowerCase().includes('.m3u8') ||
-        contentType.includes('mpegurl') ||
-        contentType.includes('application/x-mpegurl')
-
-      const skip = new Set(['connection', 'transfer-encoding', 'content-length', 'content-encoding'])
-      upstream.headers.forEach((value, key) => {
-        if (!skip.has(key.toLowerCase())) res.setHeader(key, value)
-      })
-
-      if (isM3u8) {
-        const body = await upstream.text()
-        const base = upstream.url || parsed.toString()
-        const rewrite = (line) => {
-          const trimmed = line.trim()
-          if (!trimmed) return line
-          if (trimmed.startsWith('#')) {
-            return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${toBridge(uri, base, params, isTvshow)}"`)
-          }
-          return toBridge(trimmed, base, params, isTvshow)
-        }
-        const rewritten = body.split(/\r?\n/).map(rewrite).join('\n')
-        res.setHeader('content-type', 'application/vnd.apple.mpegurl')
-        res.setHeader('cache-control', 'no-store')
-        return res.end(rewritten)
-      }
-
-      const length = upstream.headers.get('content-length')
-      if (length) res.setHeader('content-length', length)
-      res.setHeader('accept-ranges', 'bytes')
-
-      if (!upstream.body) return res.end()
-
-      const reader = upstream.body.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (!res.write(Buffer.from(value))) {
-          await new Promise((resolve) => res.once('drain', resolve))
-        }
-      }
-      res.end()
-    } catch (error) {
-      res.statusCode = 502
-      res.end(`No se pudo alcanzar el stream: ${error.message}`)
-    }
-  }
+async function fetchUpstream(target, headers, range) {
+  const requestHeaders = { ...(headers || {}) }
+  if (range) requestHeaders.Range = range
+  return fetch(target, {
+    headers: requestHeaders,
+    redirect: 'follow',
+    signal: AbortSignal.timeout(20000),
+  })
 }
 
-export default createStreamHandler()
+export default async function handler(req, res) {
+  const params = new URL(req.url || '/', 'http://localhost').searchParams
+  const sourceParam = params.get('source')
+  const isTvshow = sourceParam === 'tvshow'
+  const isPlaymogo = sourceParam === 'playmogo'
+
+  let target = params.get('url')
+  let storedHeaders = null
+  let sealed = null
+
+  if ((isTvshow || isPlaymogo) && !target) {
+    const token = params.get('token') || ''
+    sealed = unsealStreamTarget(token)
+    if (!sealed?.url) {
+      res.statusCode = 404
+      return res.end('Stream no disponible')
+    }
+    target = sealed.url
+    storedHeaders = sealed.headers || null
+  }
+
+  if (!target) {
+    res.statusCode = 400
+    return res.end('Falta el parámetro url')
+  }
+
+  let parsed
+  try {
+    parsed = new URL(target)
+  } catch {
+    res.statusCode = 400
+    return res.end('URL inválida')
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    res.statusCode = 400
+    return res.end('Protocolo no permitido')
+  }
+
+  const headers = { ...(storedHeaders || {}) }
+  const referer = params.get('referer')
+  const ua = params.get('ua')
+  if (referer) headers.Referer = referer
+  if (ua) headers['User-Agent'] = ua
+  if (!headers['User-Agent'] && !headers['user-agent']) headers['User-Agent'] = USER_AGENT
+
+  try {
+    let upstream = await fetchUpstream(parsed, headers, req.headers.range)
+
+    // Los links MP4 de Dood/Playmogo expiran; si el CDN responde 403/410
+    // re-resolvemos el embed original y reintentamos una vez.
+    if (isPlaymogo && (upstream.status === 403 || upstream.status === 410) && sealed?.embedUrl) {
+      try {
+        const fresh = await resolvePlaymogoMp4(sealed.embedUrl, { forceFresh: true })
+        target = fresh.url
+        parsed = new URL(target)
+        Object.assign(headers, fresh.headers || {})
+        upstream = await fetchUpstream(parsed, headers, req.headers.range)
+      } catch {
+        /* conserva la respuesta original */
+      }
+    }
+
+    res.statusCode = upstream.status
+
+    const contentType = upstream.headers.get('content-type') || ''
+    const isM3u8 =
+      parsed.pathname.toLowerCase().includes('.m3u8') ||
+      contentType.includes('mpegurl') ||
+      contentType.includes('application/x-mpegurl')
+
+    const skip = new Set(['connection', 'transfer-encoding', 'content-length', 'content-encoding'])
+    upstream.headers.forEach((value, key) => {
+      if (!skip.has(key.toLowerCase())) res.setHeader(key, value)
+    })
+
+    if (isM3u8) {
+      const body = await upstream.text()
+      const base = upstream.url || parsed.toString()
+      const rewrite = (line) => {
+        const trimmed = line.trim()
+        if (!trimmed) return line
+        if (trimmed.startsWith('#')) {
+          return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${toBridge(uri, base, params, isTvshow)}"`)
+        }
+        return toBridge(trimmed, base, params, isTvshow)
+      }
+      const rewritten = body.split(/\r?\n/).map(rewrite).join('\n')
+      res.setHeader('content-type', 'application/vnd.apple.mpegurl')
+      res.setHeader('cache-control', 'no-store')
+      return res.end(rewritten)
+    }
+
+    const length = upstream.headers.get('content-length')
+    if (length) res.setHeader('content-length', length)
+    res.setHeader('accept-ranges', 'bytes')
+
+    if (!upstream.body) return res.end()
+
+    const reader = upstream.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!res.write(Buffer.from(value))) {
+        await new Promise((resolve) => res.once('drain', resolve))
+      }
+    }
+    res.end()
+  } catch (error) {
+    res.statusCode = 502
+    res.end(`No se pudo alcanzar el stream: ${error.message}`)
+  }
+}
