@@ -5,6 +5,8 @@ import ContentRow from './components/ContentRow'
 import DetailModal from './components/DetailModal'
 import Player from './components/Player'
 import SearchOverlay from './components/SearchOverlay'
+import { AdsterraBanner, AdsterraNative } from './ads/AdsterraSlots'
+import { ADSTERRA } from './ads/adsterra'
 import {
   buildRows,
   continueKeyOf,
@@ -361,6 +363,7 @@ export default function App() {
             <AdsterraBanner size="320x50" />
             <AdsterraBanner size="160x300" />
             <AdsterraBanner size="300x250" />
+            <AdsterraBanner size="160x600" />
           </div>
           <AdsterraNative />
           <AdsterraBanner size="728x90" />
@@ -370,6 +373,7 @@ export default function App() {
       <div className="adsterra-sticky-bottom" aria-label="Publicidad">
         <AdsterraBanner size="320x50" />
         <AdsterraBanner size="468x60" />
+        <a className="adsterra-smartlink" href={ADSTERRA.smartlink} target="_blank" rel="noreferrer noopener sponsored">Abrir oferta</a>
         <button className="adsterra-close" type="button" onClick={(e)=> e.currentTarget.parentElement.style.display='none'} aria-label="Cerrar">×</button>
       </div>
       {selected && (

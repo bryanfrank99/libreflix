@@ -1,8 +1,8 @@
-import { USER_AGENT } from './_lib/http.js'
+import { getEnv, USER_AGENT } from './_lib/http.js'
 import { sealStreamTarget, unsealStreamTarget } from './_lib/streamToken.js'
 import { resolvePlaymogoMp4 } from './playmogo/resolve.js'
 
-function toBridge(uri, base, sourceParams, isTvshow) {
+function toBridge(uri, base, sourceParams, isTvshow, context) {
   if (!uri || uri.startsWith('data:') || uri.startsWith('blob:')) return uri
 
   let absolute
@@ -19,7 +19,7 @@ function toBridge(uri, base, sourceParams, isTvshow) {
   }
 
   if (isTvshow) {
-    const token = sealStreamTarget(absolute)
+    const token = sealStreamTarget({ url: absolute, ...(context || {}) })
     return `/api/stream?source=tvshow&token=${encodeURIComponent(token)}`
   }
 
@@ -31,6 +31,65 @@ function toBridge(uri, base, sourceParams, isTvshow) {
   if (u) nextParams.set('ua', u)
   if (s === 'playmogo') nextParams.set('source', s)
   return `/api/stream?${nextParams}`
+}
+
+const UPSTREAM_BASE = 'https://api.tvshowapp.net'
+
+function buildTvshowContext(ctx) {
+  if (!ctx?.kind || !ctx?.id) return null
+  const lang = ctx.lang || 'es'
+  if (ctx.kind === 'movie') return `/api/v1/movie/${encodeURIComponent(ctx.id)}?lang=${encodeURIComponent(lang)}`
+  if (ctx.kind === 'episode' && ctx.season && ctx.episode) {
+    return `/api/v1/tv/${encodeURIComponent(ctx.id)}/s${Number(ctx.season)}/e${Number(ctx.episode)}?lang=${encodeURIComponent(lang)}`
+  }
+  if (ctx.kind === 'show') return `/api/v1/tv/${encodeURIComponent(ctx.id)}?lang=${encodeURIComponent(lang)}`
+  return null
+}
+
+async function refreshTvshowUrl(sealed) {
+  const rest = buildTvshowContext(sealed)
+  if (!rest) return null
+
+  const key = getEnv('TVSHOW_API_KEY') || getEnv('VITE_TVSHOW_API_KEY')
+  if (!key) return null
+
+  const upstream = await fetch(`${UPSTREAM_BASE}${rest}`, {
+    headers: {
+      accept: 'application/json',
+      'x-api-key': key,
+      'user-agent': USER_AGENT,
+    },
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!upstream.ok) return null
+
+  const data = await upstream.json().catch(() => null)
+  const servers = Object.values(data?.servers || {})
+  const original = String(sealed.url || '')
+  const originalHost = (() => { try { return new URL(original).hostname } catch { return '' } })()
+  const originalPath = (() => { try { return new URL(original).pathname } catch { return '' } })()
+
+  const all = []
+  for (const server of servers) {
+    const candidates = [server?.hls_url, ...(server?.streams || []).map((s) => s?.url), server?.embed_url]
+      .filter((u) => typeof u === 'string' && /\.m3u8(?:\?|$)/i.test(u))
+    for (const url of candidates) all.push(url)
+  }
+  if (!all.length) return null
+
+  // Preferir misma ruta/host (normalmente es la misma fuente re-firmada).
+  const samePath = all.find((u) => {
+    try { const p = new URL(u); return p.hostname === originalHost && p.pathname === originalPath } catch { return false }
+  })
+  if (samePath) return samePath
+
+  const sameHost = all.find((u) => {
+    try { return new URL(u).hostname === originalHost } catch { return false }
+  })
+  if (sameHost) return sameHost
+
+  // Cualquier HLS fresco es mejor que un 403.
+  return all[0]
 }
 
 async function fetchUpstream(target, headers, range) {
@@ -106,6 +165,23 @@ export default async function handler(req, res) {
       }
     }
 
+    // URLs HLS de TVSHOW también pueden expirar/firmarse por sesión.
+    // Si el CDN rechaza un manifiesto, reconsultamos la API y reintentamos una vez.
+    const looksLikeManifest = parsed.pathname.toLowerCase().includes('.m3u8')
+      || (upstream.headers.get('content-type') || '').includes('mpegurl')
+    if (isTvshow && looksLikeManifest && (upstream.status === 401 || upstream.status === 403 || upstream.status === 410)) {
+      try {
+        const freshUrl = await refreshTvshowUrl(sealed)
+        if (freshUrl && freshUrl !== target) {
+          target = freshUrl
+          parsed = new URL(target)
+          upstream = await fetchUpstream(parsed, headers, req.headers.range)
+        }
+      } catch {
+        /* conserva la respuesta original */
+      }
+    }
+
     const contentType = upstream.headers.get('content-type') || ''
     const isM3u8 =
       parsed.pathname.toLowerCase().includes('.m3u8') ||
@@ -131,13 +207,14 @@ export default async function handler(req, res) {
     if (isM3u8) {
       const body = await upstream.text()
       const base = upstream.url || parsed.toString()
+      const context = sealed ? { kind: sealed.kind, id: sealed.id, season: sealed.season, episode: sealed.episode, lang: sealed.lang } : null
       const rewrite = (line) => {
         const trimmed = line.trim()
         if (!trimmed) return line
         if (trimmed.startsWith('#')) {
-          return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${toBridge(uri, base, params, isTvshow)}"`)
+          return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${toBridge(uri, base, params, isTvshow, context)}"`)
         }
-        return toBridge(trimmed, base, params, isTvshow)
+        return toBridge(trimmed, base, params, isTvshow, context)
       }
       const rewritten = body.split(/\r?\n/).map(rewrite).join('\n')
       res.setHeader('content-type', 'application/vnd.apple.mpegurl')

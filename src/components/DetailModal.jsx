@@ -18,6 +18,7 @@ import {
 } from '../api/catalog'
 import { localeOf, useT } from '../i18n'
 import ContentRow from './ContentRow'
+import { AdsterraBanner, AdsterraNative } from '../ads/AdsterraSlots'
 
 function notFuture(date) {
   if (!date) return true

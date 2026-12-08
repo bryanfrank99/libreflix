@@ -21,14 +21,24 @@ function injectExternalScript(src, attrs = {}) {
 }
 
 function loadAdsterraAds() {
-  // Globales (se cargan una vez): Popunder + Social Bar
-  const globals = [ADSTERRA.popunderSrc, ADSTERRA.socialBarSrc]
-  for (const src of globals) {
-    injectExternalScript(src, { 'data-cfasync': 'false' })
+  try {
+    // Globales (se cargan una vez): Popunder + Social Bar
+    const globals = [ADSTERRA.popunderSrc, ADSTERRA.socialBarSrc]
+    for (const src of globals) {
+      injectExternalScript(src, { 'data-cfasync': 'false' })
+    }
+  } catch {
+    // Los anuncios no deben romper la app.
   }
 }
 
-loadAdsterraAds()
+// Diferir scripts globales para no bloquear el primer render (evita pantalla negra
+// si un script de terceros falla o tarda en ejecutarse).
+if (typeof window !== 'undefined') {
+  window.addEventListener('load', () => {
+    window.setTimeout(loadAdsterraAds, 600)
+  }, { once: true })
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

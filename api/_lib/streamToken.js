@@ -26,6 +26,11 @@ export function sealStreamTarget(payload, ttlMs = DEFAULT_TTL_MS) {
     headers: data.headers || null,
     embedUrl: data.embedUrl || null,
     provider: data.provider || null,
+    kind: data.kind || null,
+    id: data.id != null ? String(data.id) : null,
+    season: data.season != null ? Number(data.season) : null,
+    episode: data.episode != null ? Number(data.episode) : null,
+    lang: data.lang || null,
     exp: Date.now() + ttlMs,
   })
 

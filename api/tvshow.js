@@ -3,13 +3,13 @@ import { sealStreamTarget } from './_lib/streamToken.js'
 
 const UPSTREAM_BASE = 'https://api.tvshowapp.net'
 
-function internalUrl(url) {
-  const token = sealStreamTarget(url)
+function internalUrl(url, context) {
+  const token = sealStreamTarget({ url, ...(context || {}) })
   return `/api/stream?source=tvshow&token=${encodeURIComponent(token)}`
 }
 
-function hideStreamUrls(value) {
-  if (Array.isArray(value)) return value.map(hideStreamUrls)
+function hideStreamUrls(value, context) {
+  if (Array.isArray(value)) return value.map((entry) => hideStreamUrls(entry, context))
   if (!value || typeof value !== 'object') return value
 
   const copy = {}
@@ -20,12 +20,26 @@ function hideStreamUrls(value) {
       /\.m3u8(?:\?|$)/i.test(entry)
 
     if ((key === 'hls_url' || key === 'embed_url' || key === 'url') && isManifest) {
-      copy[key] = internalUrl(entry)
+      copy[key] = internalUrl(entry, context)
     } else {
-      copy[key] = hideStreamUrls(entry)
+      copy[key] = hideStreamUrls(entry, context)
     }
   }
   return copy
+}
+
+function buildContext(rest, lang) {
+  const movie = rest.match(/^\/api\/v1\/movie\/(\d+)$/)
+  if (movie) return { kind: 'movie', id: movie[1], lang }
+
+  const episode = rest.match(/^\/api\/v1\/tv\/(\d+)\/s(\d+)\/e(\d+)$/)
+  if (episode) {
+    return { kind: 'episode', id: episode[1], season: episode[2], episode: episode[3], lang }
+  }
+
+  const show = rest.match(/^\/api\/v1\/tv\/(\d+)$/)
+  if (show) return { kind: 'show', id: show[1], lang }
+  return null
 }
 
 export default async function handler(req, res) {
@@ -59,6 +73,7 @@ export default async function handler(req, res) {
 
   const query = url.searchParams.toString()
   const target = `${UPSTREAM_BASE}${rest}${query ? `?${query}` : ''}`
+  const context = buildContext(rest, url.searchParams.get('lang') || '')
 
   try {
     const upstream = await fetch(target, {
@@ -85,7 +100,7 @@ export default async function handler(req, res) {
       return sendJson(res, upstream.status, data)
     }
 
-    return sendJson(res, 200, hideStreamUrls(data))
+    return sendJson(res, 200, hideStreamUrls(data, context))
   } catch (error) {
     return sendJson(res, 502, {
       error: error.message || 'No se pudo consultar API-TVSHOW.',
