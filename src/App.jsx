@@ -341,11 +341,6 @@ export default function App() {
                 <AdsterraBanner size="320x50" />
               </div>
             )}
-            {key === 'row.moviesAvailable' && items.length > 0 && (
-              <div className="adsterra-inline-block">
-                <AdsterraBanner size="300x250" />
-              </div>
-            )}
           </div>
         ))}
       </main>
