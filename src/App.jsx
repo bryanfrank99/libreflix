@@ -5,7 +5,6 @@ import ContentRow from './components/ContentRow'
 import DetailModal from './components/DetailModal'
 import Player from './components/Player'
 import SearchOverlay from './components/SearchOverlay'
-import { AdsterraBanner, AdsterraNative } from './ads/AdsterraSlots'
 import {
   buildRows,
   continueKeyOf,
@@ -335,21 +334,9 @@ export default function App() {
               myList={myListKeys}
               ranked={key === 'row.top10'}
             />
-            {key === 'row.top10' && items.length > 0 && (
-              <div className="adsterra-inline-block">
-                <AdsterraBanner size="728x90" />
-                <AdsterraBanner size="320x50" />
-              </div>
-            )}
           </div>
         ))}
       </main>
-
-      <footer className="adsterra-footer">
-        <div className="adsterra-footer-inner">
-          <AdsterraNative />
-        </div>
-      </footer>
 
       {selected && (
         <DetailModal

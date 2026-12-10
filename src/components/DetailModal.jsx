@@ -18,7 +18,6 @@ import {
 } from '../api/catalog'
 import { localeOf, useT } from '../i18n'
 import ContentRow from './ContentRow'
-import { AdsterraBanner, AdsterraNative } from '../ads/AdsterraSlots'
 
 function notFuture(date) {
   if (!date) return true
@@ -263,10 +262,6 @@ export default function DetailModal({
             </div>
           )}
 
-          <div className="detail-ad-block">
-            <AdsterraBanner size="300x250" />
-          </div>
-
           <div className="detail-info-grid">
             {genres.length > 0 && (
               <div className="detail-section">
@@ -305,10 +300,6 @@ export default function DetailModal({
                 </div>
               </div>
             )}
-          </div>
-
-          <div className="detail-ad-block">
-            <AdsterraNative />
           </div>
 
           {similar.length > 0 && (
