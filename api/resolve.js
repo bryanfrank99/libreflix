@@ -11,11 +11,11 @@ async function resolveVidara({ fileCode, embedUrl }) {
       /* ignore */
     }
   }
-  origins.push('https://vidara.to', 'https://oisauh.com')
+  origins.push('https://vidara.to', 'https://goqbiqgfas.com', 'https://oisauh.com')
 
   const attempts = []
   for (const origin of [...new Set(origins)]) {
-    for (const codecs of [[], ['av1']]) attempts.push({ origin, codecs })
+    for (const codecs of [['h265', 'av1'], ['av1'], []]) attempts.push({ origin, codecs })
   }
 
   for (const attempt of attempts) {
@@ -26,7 +26,7 @@ async function resolveVidara({ fileCode, embedUrl }) {
           'content-type': 'application/json',
           accept: 'application/json',
           origin: attempt.origin,
-          referer: `${attempt.origin}/`,
+          referer: `${attempt.origin}/e/${fileCode}`,
           'user-agent': USER_AGENT,
         },
         body: JSON.stringify({ filecode: fileCode, device: 'web', codecs: attempt.codecs }),
@@ -38,6 +38,7 @@ async function resolveVidara({ fileCode, embedUrl }) {
       if (!data?.streaming_url) continue
 
       const headers = {
+        Origin: attempt.origin,
         Referer: `${attempt.origin}/`,
         'User-Agent': USER_AGENT,
       }

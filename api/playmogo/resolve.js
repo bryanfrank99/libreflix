@@ -7,6 +7,7 @@ const execFileAsync = promisify(execFile)
 
 const PLAYMOGO_HOSTS = new Set([
   'playmogo.com',
+  'my3cloud.com',
   'doodstream.com',
   'dood.to',
   'dood.li',
@@ -24,6 +25,7 @@ const PLAYMOGO_HOSTS = new Set([
   'dooood.com',
   'ds2play.com',
   'vide0.net',
+  'myvidplay.com',
 ])
 
 const CACHE_TTL_MS = 2 * 60 * 1000
@@ -101,13 +103,11 @@ async function fetchText(target, headers) {
   }
 }
 
-export async function resolvePlaymogoMp4(embedUrl, { forceFresh = false } = {}) {
-  const { code, origin, embedUrl: normalized } = normalizeEmbedUrl(embedUrl)
-  const cacheKey = normalized
-  const cached = cache.get(cacheKey)
-  if (!forceFresh && cached && cached.exp > Date.now()) return cached.value
+async function resolveFromOrigin(origin, code, { useFetchOnly = false } = {}) {
+  const embedUrl = `${origin}/e/${code}`
+  const reader = useFetchOnly ? fetchTextWithFetch : fetchText
 
-  const html = await fetchText(normalized, {
+  const html = await reader(embedUrl, {
     'User-Agent': PLAYMOGO_USER_AGENT,
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
@@ -120,9 +120,9 @@ export async function resolvePlaymogoMp4(embedUrl, { forceFresh = false } = {}) 
   const token = passMatch[1].split('/').pop()
   if (!token) throw new Error('No se pudo extraer token de /pass_md5/')
 
-  const base = (await fetchText(`${origin}${passPath}`, {
+  const base = (await reader(`${origin}${passPath}`, {
     'User-Agent': PLAYMOGO_USER_AGENT,
-    Referer: normalized,
+    Referer: embedUrl,
     'X-Requested-With': 'XMLHttpRequest',
     Accept: '*/*',
   })).trim()
@@ -130,15 +130,38 @@ export async function resolvePlaymogoMp4(embedUrl, { forceFresh = false } = {}) 
   if (!/^https?:\/\//i.test(base)) throw new Error('Respuesta inválida de /pass_md5/')
 
   const streamUrl = `${base}${randomChars(10)}?token=${token}&expiry=${Date.now()}`
-  const value = {
+  return {
     url: streamUrl,
     type: 'mp4',
     code,
-    embedUrl: normalized,
+    embedUrl,
     headers: {
       Referer: `${origin}/`,
       'User-Agent': PLAYMOGO_USER_AGENT,
     },
+  }
+}
+
+export async function resolvePlaymogoMp4(embedUrl, { forceFresh = false } = {}) {
+  const { host, code, origin, embedUrl: normalized } = normalizeEmbedUrl(embedUrl)
+  const cacheKey = normalized
+  const cached = cache.get(cacheKey)
+  if (!forceFresh && cached && cached.exp > Date.now()) return cached.value
+
+  let value
+  if (host === 'my3cloud.com') {
+    value = await resolveFromOrigin(origin, code, { useFetchOnly: true })
+  } else {
+    try {
+      value = await resolveFromOrigin(origin, code)
+    } catch (primaryError) {
+      // Espejo verificado sin desafío TLS de Cloudflare para DoodStream/Playmogo.
+      try {
+        value = await resolveFromOrigin('https://my3cloud.com', code, { useFetchOnly: true })
+      } catch {
+        throw primaryError
+      }
+    }
   }
 
   cache.set(cacheKey, { exp: Date.now() + CACHE_TTL_MS, value })

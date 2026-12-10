@@ -25,7 +25,7 @@ function internalUrl(url, headers = null, context = null) {
 function isDirectStreamUrl(value, formatHint = '') {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false
   // No ocultar embeds de DoodStream/Playmogo (/e/... o /d/...) para que resolveDoodEmbed los resuelva.
-  if (/dood|playmogo|d000d|ds2play|myvidplay/i.test(value) && /\/[ed]\/[A-Za-z0-9]+/.test(value)) {
+  if (/dood|playmogo|my3cloud|d000d|ds2play|myvidplay/i.test(value) && /\/[ed]\/[A-Za-z0-9]+/.test(value)) {
     return false
   }
   const fmt = String(formatHint || '').toLowerCase()

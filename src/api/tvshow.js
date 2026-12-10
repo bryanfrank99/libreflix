@@ -56,7 +56,7 @@ function isVidaraEmbed(url) {
   try {
     const parsed = new URL(url)
     const host = parsed.hostname.toLowerCase()
-    return /(?:^|\.)(?:vidara\.to|oisauh\.com)$/.test(host) && /^\/[ed]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
+    return /(?:^|\.)(?:vidara\.to|goqbiqgfas\.com|oisauh\.com)$/.test(host) && /^\/[evd]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
   } catch {
     return false
   }
@@ -67,7 +67,7 @@ function isDoodEmbed(url) {
   try {
     const parsed = new URL(url)
     const host = parsed.hostname.toLowerCase()
-    if (!/dood|playmogo|d000d|ds2play|vide0|dsvplay|dooood/.test(host)) return false
+    if (!/dood|playmogo|my3cloud|d000d|ds2play|vide0|dsvplay|dooood|myvidplay/.test(host)) return false
     return /^\/[ed]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
   } catch {
     return false
@@ -77,7 +77,7 @@ function isDoodEmbed(url) {
 async function resolveVidaraEmbed(embedUrl) {
   try {
     const parsed = new URL(embedUrl)
-    const fileCode = parsed.pathname.match(/^\/[ed]\/([A-Za-z0-9_-]+)/)?.[1]
+    const fileCode = parsed.pathname.match(/^\/[evd]\/([A-Za-z0-9_-]+)/)?.[1]
     if (!fileCode) return null
 
     const response = await fetch('/api/resolve', {
@@ -111,8 +111,8 @@ function providerLabelOf(server) {
   ].filter(Boolean).join(' ').toLowerCase()
 
   if (haystack.includes('seekee')) return 'Seekee'
-  if (haystack.includes('vidara')) return 'Vidara'
-  if (/dood|playmogo|d000d|ds2play|vide0|dsvplay/.test(haystack)) return 'DoodStream'
+  if (/vidara|goqbiqgfas|oisauh/.test(haystack)) return 'Vidara'
+  if (/dood|playmogo|my3cloud|d000d|ds2play|vide0|dsvplay/.test(haystack)) return 'DoodStream'
   // El servidor HLS genérico de API-TVSHOW es el proveedor Seekee.
   if (String(server?.key || '').toLowerCase() === 'hls_server') return 'Seekee'
   return 'API-TVSHOW'
