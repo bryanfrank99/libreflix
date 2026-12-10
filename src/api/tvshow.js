@@ -24,18 +24,24 @@ function languageParam(language) {
   return 'es'
 }
 
-function isPlayableHls(url) {
-  if (typeof url !== 'string') return false
-  return /\.m3u8(?:\?|$)/i.test(url) || /^\/api\/stream\?source=tvshow&token=/.test(url)
+function isTvshowProxyUrl(url) {
+  return typeof url === 'string' && /^\/api\/stream\?source=tvshow&token=/.test(url)
 }
 
-function hlsUrlOf(server) {
-  const candidates = [
-    server?.hls_url,
-    ...(server?.streams || []).map((stream) => stream?.url),
-    server?.embed_url,
-  ]
-  return candidates.find(isPlayableHls) || null
+function isPlayableHls(url, format = '') {
+  if (typeof url !== 'string') return false
+  const fmt = String(format || '').toLowerCase()
+  if (fmt === 'mp4') return false
+  if (fmt === 'hls') return /\.m3u8(?:\?|$)/i.test(url) || isTvshowProxyUrl(url) || /^https?:\/\//i.test(url)
+  return /\.m3u8(?:\?|$)/i.test(url) || isTvshowProxyUrl(url)
+}
+
+function isPlayableMp4(url, format = '') {
+  if (typeof url !== 'string') return false
+  const fmt = String(format || '').toLowerCase()
+  if (fmt === 'hls') return false
+  if (fmt === 'mp4') return isTvshowProxyUrl(url) || /^https?:\/\//i.test(url)
+  return /\.mp4(?:\?|$)/i.test(url)
 }
 
 function withTimeout(promise, ms) {
@@ -76,18 +82,20 @@ function hlsSourcesOf(server) {
   const audio = audioLangs.join('/').toUpperCase() || server.lang?.toUpperCase() || 'ALL'
   const provider = providerLabelOf(server)
   const fallbackQuality = server.quality_tag || 'HLS'
+  const serverFormat = String(server?.format || '').toLowerCase()
   const sources = []
   const seen = new Set()
 
-  const add = (url, quality) => {
-    if (!isPlayableHls(url) || seen.has(url)) return
+  const add = (url, quality, type = 'hls', formatHint = serverFormat) => {
+    const valid = type === 'mp4' ? isPlayableMp4(url, formatHint) : isPlayableHls(url, formatHint)
+    if (!valid || seen.has(url)) return
     seen.add(url)
     sources.push({
       url,
-      type: 'hls',
+      type,
       name: provider,
       server: provider,
-      quality: quality || fallbackQuality,
+      quality: quality || (type === 'mp4' ? 'MP4' : fallbackQuality),
       audio,
       headers: {},
       host: 'tvshow',
@@ -95,12 +103,28 @@ function hlsSourcesOf(server) {
   }
 
   // El máster incluye todas las calidades; si falla, probamos variantes.
-  if (server?.hls_url && isPlayableHls(server.hls_url)) {
+  if (server?.hls_url && isPlayableHls(server.hls_url, 'hls')) {
     const best = server.streams?.find((stream) => stream?.quality)?.quality
-    add(server.hls_url, best || fallbackQuality)
+    add(server.hls_url, best || fallbackQuality, 'hls', 'hls')
   }
-  for (const stream of server?.streams || []) add(stream?.url, stream?.quality)
-  if (!sources.length && isPlayableHls(server?.embed_url)) add(server.embed_url, fallbackQuality)
+  for (const stream of server?.streams || []) {
+    const fmt = String(stream?.format || serverFormat || '').toLowerCase()
+    const type = fmt === 'mp4' || isPlayableMp4(stream?.url, fmt) ? 'mp4' : 'hls'
+    add(stream?.url, stream?.quality, type, fmt)
+  }
+  if (!sources.length && isPlayableHls(server?.embed_url, serverFormat)) {
+    add(server.embed_url, fallbackQuality, 'hls', serverFormat)
+  }
+
+  for (const [candidate, fmt] of [
+    [server?.mp4_url, 'mp4'],
+    [server?.url, serverFormat],
+    [server?.embed_url, serverFormat],
+  ]) {
+    if (isPlayableMp4(candidate, fmt)) {
+      add(candidate, server?.quality_tag || 'MP4', 'mp4', 'mp4')
+    }
+  }
 
   return sources
 }

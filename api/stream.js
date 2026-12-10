@@ -199,7 +199,14 @@ export default async function handler(req, res) {
 
     res.statusCode = upstream.status
 
-    const skip = new Set(['connection', 'transfer-encoding', 'content-length', 'content-encoding'])
+    const skip = new Set([
+      'connection',
+      'transfer-encoding',
+      'content-length',
+      'content-encoding',
+      'set-cookie',
+      'content-security-policy',
+    ])
     upstream.headers.forEach((value, key) => {
       if (!skip.has(key.toLowerCase())) res.setHeader(key, value)
     })
@@ -207,7 +214,16 @@ export default async function handler(req, res) {
     if (isM3u8) {
       const body = await upstream.text()
       const base = upstream.url || parsed.toString()
-      const context = sealed ? { kind: sealed.kind, id: sealed.id, season: sealed.season, episode: sealed.episode, lang: sealed.lang } : null
+      const context = sealed
+        ? {
+            headers: sealed.headers || null,
+            kind: sealed.kind,
+            id: sealed.id,
+            season: sealed.season,
+            episode: sealed.episode,
+            lang: sealed.lang,
+          }
+        : null
       const rewrite = (line) => {
         const trimmed = line.trim()
         if (!trimmed) return line
