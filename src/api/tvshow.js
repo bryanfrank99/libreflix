@@ -129,47 +129,63 @@ function hlsSourcesOf(server) {
   return sources
 }
 
+async function fetchTvshowPayload(basePath, lang) {
+  let response
+  try {
+    response = await fetch(`${basePath}?lang=${lang}`, { headers: { accept: 'application/json' } })
+  } catch {
+    return { status: 0, data: null }
+  }
+
+  if ([401, 403, 410, 429].includes(response.status)) {
+    if ([401, 403].includes(response.status)) {
+      disabled = true
+      disabledUntil = Date.now() + 30000
+    }
+    return { status: response.status, data: null, stop: true }
+  }
+  if (response.status === 404 || !response.ok) return { status: response.status, data: null }
+
+  try {
+    return { status: response.status, data: await response.json() }
+  } catch {
+    return { status: response.status, data: null }
+  }
+}
+
 export async function resolveTvshowSources(item, season, episode) {
   if (!item?.id) return []
   if (disabled && Date.now() < disabledUntil) return []
   if (disabled) disabled = false
 
   const settings = loadSettings()
-  const lang = languageParam(settings.language)
+  const primaryLang = languageParam(settings.language)
   const id = encodeURIComponent(String(item.id))
   const type = mediaType(item)
-  const path = type === 'tv'
+  const basePath = type === 'tv'
     ? season != null && episode != null
-      ? `/api/tvshow/api/v1/tv/${id}/s${Number(season)}/e${Number(episode)}?lang=${lang}`
-      : `/api/tvshow/api/v1/tv/${id}?lang=${lang}`
+      ? `/api/tvshow/api/v1/tv/${id}/s${Number(season)}/e${Number(episode)}`
+      : `/api/tvshow/api/v1/tv/${id}`
     : type === 'movie'
-      ? `/api/tvshow/api/v1/movie/${id}?lang=${lang}`
+      ? `/api/tvshow/api/v1/movie/${id}`
       : null
 
-  if (!path) return []
+  if (!basePath) return []
 
-  let response
-  try {
-    response = await fetch(path, { headers: { accept: 'application/json' } })
-  } catch {
-    return []
-  }
+  // Según la doc de API-TVSHOW: ante 404 o falta de fuentes, intentar otro idioma (PT/ES/EN).
+  const langs = [primaryLang, ...['pt', 'es', 'en'].filter((l) => l !== primaryLang)]
+  let data = null
 
-  if ([401, 403, 404, 410, 429].includes(response.status)) {
-    if ([401, 403].includes(response.status)) {
-      disabled = true
-      disabledUntil = Date.now() + 30000
+  for (const lang of langs) {
+    const result = await fetchTvshowPayload(basePath, lang)
+    if (result.stop) return []
+    if (result.data?.servers && Object.keys(result.data.servers).length) {
+      data = result.data
+      break
     }
-    return []
   }
-  if (!response.ok) return []
 
-  let data
-  try {
-    data = await response.json()
-  } catch {
-    return []
-  }
+  if (!data) return []
 
   const servers = Object.entries(data?.servers || {}).map(([key, value]) => ({ key, ...(value || {}) }))
   const sources = []
