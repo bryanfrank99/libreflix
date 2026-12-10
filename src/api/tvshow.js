@@ -51,15 +51,56 @@ function withTimeout(promise, ms) {
   ])
 }
 
-function isDoodEmbed(url) {
+function isVidaraEmbed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
   try {
     const parsed = new URL(url)
     const host = parsed.hostname.toLowerCase()
-    if (/dood|playmogo|d000d|ds2play|vide0|dsvplay/.test(host)) return true
+    return /(?:^|\.)(?:vidara\.to|oisauh\.com)$/.test(host) && /^\/[ed]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
+  } catch {
+    return false
+  }
+}
+
+function isDoodEmbed(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || isVidaraEmbed(url)) return false
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    if (!/dood|playmogo|d000d|ds2play|vide0|dsvplay|dooood/.test(host)) return false
     return /^\/[ed]\/[A-Za-z0-9_-]+/.test(parsed.pathname)
   } catch {
     return false
+  }
+}
+
+async function resolveVidaraEmbed(embedUrl) {
+  try {
+    const parsed = new URL(embedUrl)
+    const fileCode = parsed.pathname.match(/^\/[ed]\/([A-Za-z0-9_-]+)/)?.[1]
+    if (!fileCode) return null
+
+    const response = await fetch('/api/resolve', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ host: 'vidara', fileCode, embedUrl }),
+    })
+    if (!response.ok) return null
+    const data = await response.json().catch(() => null)
+    if (!data?.url) return null
+
+    return {
+      url: data.url,
+      type: data.type || 'hls',
+      name: data.name || 'Vidara',
+      server: data.name || 'Vidara',
+      quality: 'HLS',
+      audio: 'ORIG',
+      headers: data.headers || {},
+      host: 'vidara',
+    }
+  } catch {
+    return null
   }
 }
 
@@ -193,21 +234,34 @@ export async function resolveTvshowSources(item, season, episode) {
   // Primero HLS: reproducción adaptativa y más estable.
   for (const server of servers) sources.push(...hlsSourcesOf(server))
 
-  // Embeds/links de DoodStream/Playmogo que entrega la API: se extraen a MP4 real.
+  // Embeds de Vidara y DoodStream/Playmogo que entrega la API: cada uno usa su propio resolver.
+  const vidaraEmbeds = []
+  const seenVidara = new Set()
   const embeds = []
   const seenEmbeds = new Set()
   for (const server of servers) {
     for (const candidate of [server?.embed_url, server?.hls_url, server?.url]) {
+      if (isVidaraEmbed(candidate) && !seenVidara.has(candidate)) {
+        seenVidara.add(candidate)
+        vidaraEmbeds.push(candidate)
+        continue
+      }
       if (!isDoodEmbed(candidate) || seenEmbeds.has(candidate)) continue
       seenEmbeds.add(candidate)
       embeds.push({ url: candidate, provider: providerLabelOf(server) })
     }
   }
 
-  const doodSources = await Promise.allSettled(embeds.map(({ url, provider }) => {
-    // Nunca dejamos que un resolver lento bloquee la reproducción HLS.
-    return withTimeout(resolveDoodEmbed(url, provider === 'API-TVSHOW' ? 'DoodStream' : provider), 12000)
-  }))
+  const [vidaraResults, doodSources] = await Promise.all([
+    Promise.allSettled(vidaraEmbeds.map((url) => withTimeout(resolveVidaraEmbed(url), 12000))),
+    Promise.allSettled(embeds.map(({ url, provider }) => {
+      // Nunca dejamos que un resolver lento bloquee la reproducción HLS.
+      return withTimeout(resolveDoodEmbed(url, provider === 'API-TVSHOW' ? 'DoodStream' : provider), 12000)
+    })),
+  ])
+  for (const result of vidaraResults) {
+    if (result.status === 'fulfilled' && result.value) sources.push(result.value)
+  }
   for (const result of doodSources) {
     if (result.status === 'fulfilled' && result.value) sources.push(result.value)
   }

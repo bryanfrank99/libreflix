@@ -1,4 +1,5 @@
 import { readJsonBody, sendJson, USER_AGENT } from './_lib/http.js'
+import { sealStreamTarget } from './_lib/streamToken.js'
 
 async function resolveVidara({ fileCode, embedUrl }) {
   const origins = []
@@ -36,14 +37,17 @@ async function resolveVidara({ fileCode, embedUrl }) {
       const data = await response.json()
       if (!data?.streaming_url) continue
 
+      const headers = {
+        Referer: `${attempt.origin}/`,
+        'User-Agent': USER_AGENT,
+      }
+      const token = sealStreamTarget({ url: data.streaming_url, headers })
+
       return {
-        url: data.streaming_url,
+        url: `/api/stream?source=tvshow&token=${encodeURIComponent(token)}`,
         type: 'hls',
         name: 'Vidara',
-        headers: {
-          Referer: `${attempt.origin}/`,
-          'User-Agent': USER_AGENT,
-        },
+        headers: {},
       }
     } catch {
       /* prueba el siguiente origen */
