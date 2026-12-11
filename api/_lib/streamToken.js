@@ -7,9 +7,7 @@ function deriveKey() {
   const secret =
     process.env.STREAM_TOKEN_SECRET ||
     process.env.TVSHOW_API_KEY ||
-    process.env.VITE_TVSHOW_API_KEY ||
     process.env.TMDB_TOKEN ||
-    process.env.VITE_TMDB_TOKEN ||
     EPHEMERAL_FALLBACK
 
   return createHash('sha256').update(String(secret)).digest()

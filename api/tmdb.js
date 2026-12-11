@@ -23,7 +23,6 @@ export default async function handler(req, res) {
 
   const token =
     getEnv('TMDB_TOKEN') ||
-    getEnv('VITE_TMDB_TOKEN') ||
     String(req.headers['x-tmdb-token'] || '').trim()
 
   if (!token) {

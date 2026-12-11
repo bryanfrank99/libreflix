@@ -33,7 +33,7 @@ function libreflixLocalApi(env) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  for (const key of ['TMDB_TOKEN', 'VITE_TMDB_TOKEN', 'TVSHOW_API_KEY', 'VITE_TVSHOW_API_KEY', 'STREAM_TOKEN_SECRET']) {
+  for (const key of ['TMDB_TOKEN', 'TVSHOW_API_KEY', 'STREAM_TOKEN_SECRET']) {
     if (!process.env[key] && env[key]) process.env[key] = env[key]
   }
 

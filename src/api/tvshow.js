@@ -105,25 +105,32 @@ async function resolveVidaraEmbed(embedUrl) {
 }
 
 function providerLabelOf(server) {
+  if (server?.provider) return String(server.provider)
   const haystack = [
     server?.key, server?.name, server?.server, server?.label,
     server?.embed_url, server?.hls_url, server?.url,
   ].filter(Boolean).join(' ').toLowerCase()
 
   if (haystack.includes('seekee')) return 'Seekee'
+  if (haystack.includes('r2cdn')) return 'R2CDN'
+  if (haystack.includes('nixplay')) return 'Nixplay'
+  if (haystack.includes('dbonline')) return 'DBOnline'
+  if (haystack.includes('streamtape')) return 'Streamtape'
+  if (haystack.includes('uqload')) return 'Uqload'
+  if (haystack.includes('vidhold')) return 'Vidhold'
   if (/vidara|goqbiqgfas|oisauh/.test(haystack)) return 'Vidara'
   if (/dood|playmogo|my3cloud|d000d|ds2play|vide0|dsvplay/.test(haystack)) return 'DoodStream'
   // El servidor HLS genérico de API-TVSHOW es el proveedor Seekee.
   if (String(server?.key || '').toLowerCase() === 'hls_server') return 'Seekee'
-  return 'API-TVSHOW'
+  return server?.key ? String(server.key) : 'API-TVSHOW'
 }
 
 function hlsSourcesOf(server) {
-  const audioLangs = server.audio_langs || (server.lang ? [server.lang] : [])
+  const audioLangs = server.audio_langs || server.langs || (server.lang ? [server.lang] : [])
   const audio = audioLangs.join('/').toUpperCase() || server.lang?.toUpperCase() || 'ALL'
   const provider = providerLabelOf(server)
-  const fallbackQuality = server.quality_tag || 'HLS'
-  const serverFormat = String(server?.format || '').toLowerCase()
+  const fallbackQuality = server.quality || server.quality_tag || 'HLS'
+  const serverFormat = String(server?.format || server?.type || '').toLowerCase()
   const sources = []
   const seen = new Set()
 
@@ -148,8 +155,11 @@ function hlsSourcesOf(server) {
     const best = server.streams?.find((stream) => stream?.quality)?.quality
     add(server.hls_url, best || fallbackQuality, 'hls', 'hls')
   }
+  if (server?.url && isPlayableHls(server.url, serverFormat)) {
+    add(server.url, fallbackQuality, 'hls', serverFormat)
+  }
   for (const stream of server?.streams || []) {
-    const fmt = String(stream?.format || serverFormat || '').toLowerCase()
+    const fmt = String(stream?.format || stream?.type || serverFormat || '').toLowerCase()
     const type = fmt === 'mp4' || isPlayableMp4(stream?.url, fmt) ? 'mp4' : 'hls'
     add(stream?.url, stream?.quality, type, fmt)
   }
@@ -163,17 +173,18 @@ function hlsSourcesOf(server) {
     [server?.embed_url, serverFormat],
   ]) {
     if (isPlayableMp4(candidate, fmt)) {
-      add(candidate, server?.quality_tag || 'MP4', 'mp4', 'mp4')
+      add(candidate, server?.quality || server?.quality_tag || 'MP4', 'mp4', 'mp4')
     }
   }
 
   return sources
 }
 
-async function fetchTvshowPayload(basePath, lang) {
+async function fetchTvshowPayload(basePath, lang = '') {
   let response
+  const query = lang ? `?lang=${encodeURIComponent(lang)}` : ''
   try {
-    response = await fetch(`${basePath}?lang=${lang}`, { headers: { accept: 'application/json' } })
+    response = await fetch(`${basePath}${query}`, { headers: { accept: 'application/json' } })
   } catch {
     return { status: 0, data: null }
   }
@@ -213,11 +224,9 @@ export async function resolveTvshowSources(item, season, episode) {
 
   if (!basePath) return []
 
-  // Según la doc de API-TVSHOW: ante 404 o falta de fuentes, intentar otro idioma (PT/ES/EN).
-  const langs = [primaryLang, ...['pt', 'es', 'en'].filter((l) => l !== primaryLang)]
+  // Según la doc: con ?lang= filtra estricto; sin ?lang= devuelve todos los idiomas en 1 petición.
   let data = null
-
-  for (const lang of langs) {
+  for (const lang of [primaryLang, '']) {
     const result = await fetchTvshowPayload(basePath, lang)
     if (result.stop) return []
     if (result.data?.servers && Object.keys(result.data.servers).length) {

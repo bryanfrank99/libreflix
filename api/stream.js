@@ -37,12 +37,12 @@ const UPSTREAM_BASE = 'https://api.tvshowapp.net'
 
 function buildTvshowContext(ctx) {
   if (!ctx?.kind || !ctx?.id) return null
-  const lang = ctx.lang || 'es'
-  if (ctx.kind === 'movie') return `/api/v1/movie/${encodeURIComponent(ctx.id)}?lang=${encodeURIComponent(lang)}`
+  const langQuery = ctx.lang ? `?lang=${encodeURIComponent(ctx.lang)}` : ''
+  if (ctx.kind === 'movie') return `/api/v1/movie/${encodeURIComponent(ctx.id)}${langQuery}`
   if (ctx.kind === 'episode' && ctx.season && ctx.episode) {
-    return `/api/v1/tv/${encodeURIComponent(ctx.id)}/s${Number(ctx.season)}/e${Number(ctx.episode)}?lang=${encodeURIComponent(lang)}`
+    return `/api/v1/tv/${encodeURIComponent(ctx.id)}/s${Number(ctx.season)}/e${Number(ctx.episode)}${langQuery}`
   }
-  if (ctx.kind === 'show') return `/api/v1/tv/${encodeURIComponent(ctx.id)}?lang=${encodeURIComponent(lang)}`
+  if (ctx.kind === 'show') return `/api/v1/tv/${encodeURIComponent(ctx.id)}${langQuery}`
   return null
 }
 
@@ -50,7 +50,7 @@ async function refreshTvshowUrl(sealed) {
   const rest = buildTvshowContext(sealed)
   if (!rest) return null
 
-  const key = getEnv('TVSHOW_API_KEY') || getEnv('VITE_TVSHOW_API_KEY')
+  const key = getEnv('TVSHOW_API_KEY')
   if (!key) return null
 
   const upstream = await fetch(`${UPSTREAM_BASE}${rest}`, {
@@ -71,8 +71,13 @@ async function refreshTvshowUrl(sealed) {
 
   const all = []
   for (const server of servers) {
-    const candidates = [server?.hls_url, ...(server?.streams || []).map((s) => s?.url), server?.embed_url]
-      .filter((u) => typeof u === 'string' && /\.m3u8(?:\?|$)/i.test(u))
+    const fmt = String(server?.format || server?.type || '').toLowerCase()
+    const candidates = [
+      server?.hls_url,
+      server?.url,
+      ...(server?.streams || []).map((s) => s?.url),
+      server?.embed_url,
+    ].filter((u) => typeof u === 'string' && (fmt === 'hls' || /\.m3u8(?:\?|$)/i.test(u)))
     for (const url of candidates) all.push(url)
   }
   if (!all.length) return null

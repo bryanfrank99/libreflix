@@ -45,7 +45,7 @@ function sanitizeHeaders(raw) {
 function maskServerEntry(server, context = null) {
   if (!server || typeof server !== 'object') return server
   const headers = sanitizeHeaders(server.headers)
-  const serverFormat = String(server.format || '').toLowerCase()
+  const serverFormat = String(server.format || server.type || '').toLowerCase()
   const copy = { ...server }
   delete copy.headers
 
@@ -59,7 +59,7 @@ function maskServerEntry(server, context = null) {
   if (Array.isArray(copy.streams)) {
     copy.streams = copy.streams.map((stream) => {
       if (!stream || typeof stream !== 'object') return stream
-      const streamFormat = String(stream.format || serverFormat || '').toLowerCase()
+      const streamFormat = String(stream.format || stream.type || serverFormat || '').toLowerCase()
       if (isDirectStreamUrl(stream.url, streamFormat)) {
         return { ...stream, url: internalUrl(stream.url, headers, context) }
       }
@@ -101,7 +101,6 @@ export default async function handler(req, res) {
 
   const key =
     getEnv('TVSHOW_API_KEY') ||
-    getEnv('VITE_TVSHOW_API_KEY') ||
     String(req.headers['x-tvshow-key'] || '').trim()
 
   if (!key) {
@@ -139,7 +138,7 @@ export default async function handler(req, res) {
       return sendJson(res, upstream.status, data)
     }
 
-    const context = buildContext(rest, url.searchParams.get('lang') || 'es')
+    const context = buildContext(rest, url.searchParams.get('lang') || '')
     return sendJson(res, 200, hideStreamUrls(data, context))
   } catch (error) {
     return sendJson(res, 502, {
