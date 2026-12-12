@@ -195,7 +195,7 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
 
     const remote = withTimeout(
       resolveTvshowSources(item, season, episode).catch(() => []),
-      15000,
+      45000,
       [],
     )
 
@@ -265,7 +265,11 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
     setDuration(0)
     setBuffered(0)
 
-    const url = proxyMediaUrl(source.url, source)
+    const needsProxy = Boolean(
+      (source.headers && Object.keys(source.headers).length > 0) ||
+      String(source.url || '').startsWith('/api/stream')
+    )
+    const url = needsProxy ? proxyMediaUrl(source.url, source) : source.url
     const isHls = source.type === 'hls' || source.url.includes('.m3u8')
     const autoplay = loadSettings().autoplay
 
@@ -356,10 +360,16 @@ export default function Player({ item, season, episode, startAt = 0, onClose, on
         lowLatencyMode: false,
         backBufferLength: 90,
         maxBufferLength: 30,
-        manifestLoadingMaxRetry: 2,
-        levelLoadingMaxRetry: 2,
-        fragLoadingMaxRetry: 2,
-        loader: createBridgeLoader(source),
+        manifestLoadingTimeOut: 30000,
+        manifestLoadingMaxRetry: 3,
+        manifestLoadingRetryDelay: 1000,
+        levelLoadingTimeOut: 30000,
+        levelLoadingMaxRetry: 3,
+        levelLoadingRetryDelay: 1000,
+        fragLoadingTimeOut: 30000,
+        fragLoadingMaxRetry: 3,
+        fragLoadingRetryDelay: 1000,
+        ...(needsProxy ? { loader: createBridgeLoader(source) } : {}),
       })
       hlsRef.current = hls
       hls.attachMedia(video)

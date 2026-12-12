@@ -59,7 +59,7 @@ async function refreshTvshowUrl(sealed) {
       'x-api-key': key,
       'user-agent': USER_AGENT,
     },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(25000),
   })
   if (!upstream.ok) return null
 
@@ -103,7 +103,7 @@ async function fetchUpstream(target, headers, range) {
   return fetch(target, {
     headers: requestHeaders,
     redirect: 'follow',
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(25000),
   })
 }
 

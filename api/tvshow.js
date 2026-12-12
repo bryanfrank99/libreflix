@@ -45,6 +45,10 @@ function sanitizeHeaders(raw) {
 function maskServerEntry(server, context = null) {
   if (!server || typeof server !== 'object') return server
   const headers = sanitizeHeaders(server.headers)
+  // Según api.tvshowapp.net/ai-docs: si el servidor no devuelve headers personalizados,
+  // se reproduce directo en el cliente sin proxy /api/stream (evita latencia, timeouts e IP mismatch).
+  if (!headers) return server
+
   const serverFormat = String(server.format || server.type || '').toLowerCase()
   const copy = { ...server }
   delete copy.headers
@@ -120,7 +124,7 @@ export default async function handler(req, res) {
         'x-api-key': key,
         'user-agent': USER_AGENT,
       },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(25000),
     })
 
     const text = await upstream.text()

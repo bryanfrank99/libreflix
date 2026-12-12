@@ -112,6 +112,8 @@ function providerLabelOf(server) {
   ].filter(Boolean).join(' ').toLowerCase()
 
   if (haystack.includes('seekee')) return 'Seekee'
+  if (haystack.includes('vcdn')) return 'VCDN'
+  if (haystack.includes('speedflix')) return 'SpeedFlix'
   if (haystack.includes('r2cdn')) return 'R2CDN'
   if (haystack.includes('nixplay')) return 'Nixplay'
   if (haystack.includes('dbonline')) return 'DBOnline'
@@ -151,17 +153,17 @@ function hlsSourcesOf(server) {
   }
 
   // El máster incluye todas las calidades; si falla, probamos variantes.
+  for (const stream of server?.streams || []) {
+    const fmt = String(stream?.format || stream?.type || serverFormat || '').toLowerCase()
+    const type = fmt === 'mp4' || isPlayableMp4(stream?.url, fmt) ? 'mp4' : 'hls'
+    add(stream?.url, stream?.quality, type, fmt)
+  }
   if (server?.hls_url && isPlayableHls(server.hls_url, 'hls')) {
     const best = server.streams?.find((stream) => stream?.quality)?.quality
     add(server.hls_url, best || fallbackQuality, 'hls', 'hls')
   }
   if (server?.url && isPlayableHls(server.url, serverFormat)) {
     add(server.url, fallbackQuality, 'hls', serverFormat)
-  }
-  for (const stream of server?.streams || []) {
-    const fmt = String(stream?.format || stream?.type || serverFormat || '').toLowerCase()
-    const type = fmt === 'mp4' || isPlayableMp4(stream?.url, fmt) ? 'mp4' : 'hls'
-    add(stream?.url, stream?.quality, type, fmt)
   }
   if (!sources.length && isPlayableHls(server?.embed_url, serverFormat)) {
     add(server.embed_url, fallbackQuality, 'hls', serverFormat)
